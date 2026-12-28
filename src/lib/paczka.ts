@@ -7,7 +7,7 @@ import { ogloszenie, ogloszenieZAuto1 } from "@/lib/ogloszenia"
 import { odczytajOferty } from "@/lib/pamiec"
 
 // Serwer zdjęć Auto1 nie pozwala stronie czytać plików, więc idą przez pośrednika worker.mjs.
-const POSREDNIK = "https://wycena-aut.hfnvflmwxetmfpc.workers.dev/?zdjecie="
+const POSREDNIK = "https://wycena-aut.autoradar.workers.dev/?zdjecie="
 const NARAZ = 4
 
 // Dania: zdjęcie ze strony dostawcy opublikowane przy dania.json; Auto1: szczegoly.json.

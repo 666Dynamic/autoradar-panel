@@ -19,7 +19,7 @@ declare const FILTRY: {
 }
 
 // Adres pośrednika worker.mjs z projektu wycena-aut.
-const SZUKAJ_URL = "https://wycena-aut.hfnvflmwxetmfpc.workers.dev/"
+const SZUKAJ_URL = "https://wycena-aut.autoradar.workers.dev/"
 const zl = (kwota: number) => pieniadze(kwota, "pln")
 const PALIWA: [string, string][] = [["petrol", "Benzyna"], ["diesel", "Diesel"], ["hybrid", "Hybryda"], ["plugin-hybrid", "Hybryda Plug-in"], ["petrol-lpg", "Benzyna+LPG"], ["petrol-cng", "Benzyna+CNG"], ["electric", "Elektryczny"], ["etanol", "Etanol"], ["hidrogen", "Wodór"]]
 const SKRZYNIE: [string, string][] = [["manual", "Manualna"], ["automatic", "Automatyczna"]]

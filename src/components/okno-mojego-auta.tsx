@@ -45,6 +45,18 @@ const kw = (n: number | null, w: Wal) =>
 
 const opisKursu = (kurs: number) => `kurs NBP: 1 € = ${kurs.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} zł`
 
+const druga = (w: Wal): Wal => (w === "EUR" ? "PLN" : "EUR")
+// Kwota w swojej walucie, a pod nią (albo obok) mniejsza w drugiej, po kursie z nocnego skanu.
+function WDwochWalutach({ kwota, waluta, kurs, obok }: { kwota: number | null; waluta: Wal; kurs: number; obok?: boolean }) {
+  if (kwota === null) return <>{obok ? "—" : ""}</>
+  return (
+    <span className={cn("tabular-nums", obok ? "inline-flex flex-wrap items-baseline justify-end gap-x-2" : "flex flex-col items-end")}>
+      <span>{kw(Math.round(kwota * 100) / 100, waluta)}</span>
+      <span className="text-xs font-normal text-muted-foreground">{kw(Math.round(przelicz(kwota, waluta, druga(waluta), kurs)!), druga(waluta))}</span>
+    </span>
+  )
+}
+
 // ---------- Formularz ----------
 
 type Formularz = {
@@ -174,7 +186,6 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
   const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
-  const przeliczone = f.transport !== null && f.walutaTransportu !== f.waluta // transport w innej walucie niż zakup
   const krok = KROKI.findIndex(([k]) => k === zakladka)
 
   // ---- Dane ----
@@ -252,8 +263,8 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
           <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.walutaTransportu} ustawWalute={(w) => zmien({ walutaTransportu: w })} ustaw={(v) => zmien({ transport: v })} /></Pole>
           <div className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-sm font-medium">Razem z transportem</span>
-            <span className="text-base font-semibold tabular-nums">{razem === null ? "—" : kw(przeliczone ? Math.round(razem) : razem, f.waluta)}</span>
-            {przeliczone && <span className="text-xs text-muted-foreground">{opisKursu(kurs)}</span>}
+            <span className="flex text-base font-semibold"><WDwochWalutach kwota={razem} waluta={f.waluta} kurs={kurs} obok /></span>
+            {razem !== null && <span className="text-xs text-muted-foreground">{opisKursu(kurs)}</span>}
           </div>
           <div className="sm:col-span-2"><Rynek f={f} zSkanu={zSkanu} kurs={kurs} pokaz={ustawOferty} /></div>
           <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
@@ -360,7 +371,6 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 }
 
 // ---- Podsumowanie: tylko do czytania ----
-const druga = (w: Wal): Wal => (w === "EUR" ? "PLN" : "EUR")
 const pelne = (n: number | null, w: Wal) => pieniadze(n, w === "EUR" ? "eur" : "pln")
 const zPlusem = (n: number | null, w: Wal) => (n !== null && n > 0 ? "+" : "") + pelne(n, w)
 
@@ -402,8 +412,9 @@ function Podsumowanie({ a, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; kurs:
         <Lista tytul="Zakup i sprzedaż" wiersze={[
           ["Skąd", [zrodlo, a.zrodlo_id].filter(Boolean).join(" ")], ["Data zakupu", dataLabel(a.zakup_data)], ["Przyjazd", dataLabel(a.przyjazd_data)], ["Wystawione", dataLabel(a.wystawienie_data)],
           ...(a.status === "sprzedane" ? [["Data sprzedaży", dataLabel(a.sprzedaz_data)] as [string, string]] : []),
-          ["Cena zakupu", kw(a.zakup_kwota, a.zakup_waluta)], ["Transport", kw(a.transport_kwota, a.transport_waluta ?? a.zakup_waluta)],
-          ["Naprawy", a.szkody.length ? kw(Math.round(naprawy * 100) / 100, a.zakup_waluta) : "—"],
+          ["Cena zakupu", <WDwochWalutach kwota={a.zakup_kwota} waluta={a.zakup_waluta} kurs={kurs} obok />],
+          ["Transport", <WDwochWalutach kwota={a.transport_kwota} waluta={a.transport_waluta ?? a.zakup_waluta} kurs={kurs} obok />],
+          ["Naprawy", <WDwochWalutach kwota={naprawy || null} waluta={a.zakup_waluta} kurs={kurs} obok />],
         ]} />
       </div>
       {(a.lakier || a.notatka) && (
@@ -480,15 +491,15 @@ function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
                 {zdj(x.zdjecie) && adresy[zdj(x.zdjecie)!.sciezka] && <ItemMedia variant="image"><img src={adresy[zdj(x.zdjecie)!.sciezka]} alt="" /></ItemMedia>}
                 <ItemContent className="min-w-0"><span className="break-words">{x.opis}</span></ItemContent>
                 <ItemActions>
-                  <span className="tabular-nums">{x.kwota === null ? "" : kw(x.kwota, x.waluta ?? f.waluta)}</span>
+                  <WDwochWalutach kwota={x.kwota} waluta={x.waluta ?? f.waluta} kurs={kurs} />
                   <Button variant="ghost" size="icon-sm" aria-label="Usuń szkodę" onClick={() => zmien({ szkody: f.szkody.filter((_, j) => j !== i) })}><XIcon /></Button>
                 </ItemActions>
               </Item>
             ))}
             {suma > 0 && (
               <Item role="listitem" variant="muted" size="xs">
-                <ItemContent><ItemTitle>Razem</ItemTitle>{waluty.size > 1 && <ItemDescription>{opisKursu(kurs)}</ItemDescription>}</ItemContent>
-                <ItemActions className="pr-9 font-medium tabular-nums max-md:pr-11">{kw(Math.round(suma * 100) / 100, walutaSumy)}</ItemActions>
+                <ItemContent><ItemTitle>Razem</ItemTitle><ItemDescription>{opisKursu(kurs)}</ItemDescription></ItemContent>
+                <ItemActions className="pr-9 font-medium max-md:pr-11"><WDwochWalutach kwota={suma} waluta={walutaSumy} kurs={kurs} /></ItemActions>
               </Item>
             )}
           </ItemGroup>

@@ -9,7 +9,7 @@ const auto = (z: Partial<MojeAuto> = {}): MojeAuto => ({
   id: "a", utworzono: "", zmieniono: "", status: "kupione", nazwa: "Audi", rok: 2019, vin: null, przebieg_km: null,
   marka: null, model: null, rej_miesiac: null, rej_rok: null, paliwo: null, skrzynia: null, moc_km: null, wlasciciele: null,
   zrodlo: "auto1", zrodlo_id: null, link: null, ogloszenie: null, zakup_kwota: 10000, zakup_waluta: "EUR", zakup_data: null, przyjazd_data: null,
-  transport_kwota: null, wystawienie_data: null, wystawienie_kwota: null, min_zysk_kwota: null, sprzedaz_waluta: "EUR", sprzedaz_kwota: null, sprzedaz_data: null,
+  transport_kwota: null, transport_waluta: null, wystawienie_data: null, wystawienie_kwota: null, min_zysk_kwota: null, sprzedaz_waluta: "EUR", sprzedaz_kwota: null, sprzedaz_data: null,
   notatka: "", lakier: "", szkody: [], lista: {}, ...z,
 })
 
@@ -46,6 +46,12 @@ describe("Moje auta: rachunki", () => {
     expect(rachunek(auto(a), 4.3, "EUR").zysk).toBeCloseTo(13000 - 10500)
     expect(rachunek(auto({ ...a, sprzedaz_kwota: 51600 }), 4.3, "EUR").zysk).toBeCloseTo(12000 - 10500)
     expect(rachunek(auto({ zakup_waluta: "PLN", zakup_kwota: 43000, wystawienie_kwota: 13000 }), 4.3, "EUR").zysk).toBeCloseTo(3000)
+  })
+
+  it("transport i każda szkoda we własnej walucie; bez waluty liczą się w walucie zakupu", () => {
+    const a = auto({ transport_kwota: 860, transport_waluta: "PLN", szkody: [{ opis: "zderzak", kwota: 430, waluta: "PLN" }, { opis: "rysa", kwota: 50, waluta: "EUR" }, { opis: "stara", kwota: 10 }] })
+    expect(rachunek(a, 4.3, "EUR").razem).toBeCloseTo(10000 + 200 + 100 + 50 + 10)
+    expect(rachunek(a, 4.3, "PLN").koszty).toBeCloseTo(860 + 430 + 215 + 43)
   })
 
   it("bez ceny zakupu nie ma kosztu całkowitego ani zysku", () => {

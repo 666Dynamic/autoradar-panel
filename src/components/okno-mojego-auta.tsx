@@ -18,7 +18,7 @@ import type { Dane } from "@/lib/dane"
 import { linkOtomoto, MARKI, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import {
-  czyPdf, dodajAuto, kwotaLiczba, kwotaNaTekst, kwotaTekst, naPolska, nastepnyNumer, pamietanaWaluta, poKolei, przesun, RODZAJE, STATUSY,
+  czyPdf, dodajAuto, kwotaLiczba, kwotaNaTekst, kwotaTekst, naPolska, nastepnyNumer, pamietanaWaluta, poKolei, przelicz, przesun, RODZAJE, STATUSY, sumaSzkod,
   usunAuto, usunZdjecie, zAuta1, zapamietajWalute, zmienAuto, zmienZdjecie, zPolskiej,
   type MojeAuto, type NoweAuto, type Rodzaj, type Status, type Szkoda, type Wal, type Zdjecie,
 } from "@/lib/moje-auta"
@@ -38,12 +38,14 @@ const ile = (n: number) => (n === 1 ? "zdjęcie" : n % 10 >= 2 && n % 10 <= 4 &&
 const kw = (n: number | null, w: Wal) =>
   n === null ? "—" : `${n.toLocaleString("de-DE", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })} ${w === "EUR" ? "€" : "zł"}`
 
+const opisKursu = (kurs: number) => `kurs NBP: 1 € = ${kurs.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} zł`
+
 // ---------- Formularz ----------
 
 type Formularz = {
   status: Status; zrodlo: MojeAuto["zrodlo"]; zrodlo_id: string; vin: string; marka: string; model: string; rok: string
   rej_miesiac: string; rej_rok: string; paliwo: string; skrzynia: string; moc: string; przebieg: string; wlasciciele: string
-  zakup_data: string | null; przyjazd_data: string | null; wystawienie_data: string | null; waluta: Wal; walutaSprzedazy: Wal; zakup: number | null; transport: number | null
+  zakup_data: string | null; przyjazd_data: string | null; wystawienie_data: string | null; waluta: Wal; walutaTransportu: Wal; walutaSprzedazy: Wal; zakup: number | null; transport: number | null
   docelowa: number | null; sprzedaz: number | null; sprzedaz_data: string | null; ogloszenie: string
   szkody: Szkoda[]; lakier: string; notatka: string
 }
@@ -51,14 +53,15 @@ const s = (v: string | number | null | undefined) => (v === null || v === undefi
 const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(/\D/g, "")) || null)
 
 function zAuta(a: MojeAuto | null): Formularz {
+  const waluta = a?.zakup_waluta ?? pamietanaWaluta(KLUCZ_WALUTY, "EUR")
   return {
     status: a?.status ?? "kupione", zrodlo: a?.zrodlo ?? "auto1", zrodlo_id: s(a?.zrodlo_id), vin: s(a?.vin), marka: s(a?.marka), model: s(a?.model),
     rok: s(a?.rok), rej_miesiac: s(a?.rej_miesiac), rej_rok: s(a?.rej_rok), paliwo: s(a?.paliwo), skrzynia: s(a?.skrzynia), moc: s(a?.moc_km),
     przebieg: s(a?.przebieg_km), wlasciciele: s(a?.wlasciciele), zakup_data: a?.zakup_data ?? null, przyjazd_data: a?.przyjazd_data ?? null, wystawienie_data: a?.wystawienie_data ?? null,
-    waluta: a?.zakup_waluta ?? pamietanaWaluta(KLUCZ_WALUTY, "EUR"), walutaSprzedazy: a?.sprzedaz_waluta ?? pamietanaWaluta(KLUCZ_SPRZEDAZY, "PLN"),
+    waluta, walutaTransportu: a?.transport_waluta ?? waluta, walutaSprzedazy: a?.sprzedaz_waluta ?? pamietanaWaluta(KLUCZ_SPRZEDAZY, "PLN"),
     zakup: a?.zakup_kwota ?? null, transport: a?.transport_kwota ?? null,
     docelowa: a?.wystawienie_kwota ?? null, sprzedaz: a?.sprzedaz_kwota ?? null, sprzedaz_data: a?.sprzedaz_data ?? null, ogloszenie: s(a?.ogloszenie),
-    szkody: a?.szkody ?? [], lakier: a?.lakier ?? "", notatka: a?.notatka ?? "",
+    szkody: (a?.szkody ?? []).map((x) => ({ ...x, waluta: x.waluta ?? waluta })), lakier: a?.lakier ?? "", notatka: a?.notatka ?? "",
   }
 }
 
@@ -68,7 +71,7 @@ function doBazy(f: Formularz, stara: MojeAuto | null): NoweAuto {
     nazwa, status: f.status, zrodlo: f.zrodlo, zrodlo_id: f.zrodlo === "auto1" ? f.zrodlo_id.trim().toUpperCase() || null : stara?.zrodlo_id ?? null,
     vin: f.vin || null, marka: f.marka.trim() || null, model: f.model.trim() || null, rok: n(f.rok), rej_miesiac: n(f.rej_miesiac), rej_rok: n(f.rej_rok),
     paliwo: f.paliwo || null, skrzynia: f.skrzynia || null, moc_km: n(f.moc), przebieg_km: n(f.przebieg), wlasciciele: f.wlasciciele || null,
-    zakup_data: f.zakup_data, przyjazd_data: f.przyjazd_data, wystawienie_data: f.wystawienie_data, zakup_waluta: f.waluta, sprzedaz_waluta: f.walutaSprzedazy, zakup_kwota: f.zakup,
+    zakup_data: f.zakup_data, przyjazd_data: f.przyjazd_data, wystawienie_data: f.wystawienie_data, zakup_waluta: f.waluta, transport_waluta: f.walutaTransportu, sprzedaz_waluta: f.walutaSprzedazy, zakup_kwota: f.zakup,
     transport_kwota: f.transport, wystawienie_kwota: f.docelowa, sprzedaz_kwota: f.status === "sprzedane" ? f.sprzedaz : null,
     sprzedaz_data: f.status === "sprzedane" ? f.sprzedaz_data : null, ogloszenie: f.ogloszenie.trim() || null,
     szkody: f.szkody, lakier: f.lakier, notatka: f.notatka,
@@ -96,8 +99,17 @@ function ZJednostka({ jednostka, children }: { jednostka: React.ReactNode; child
 }
 const wJednostce = "h-full border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
 
-// Kwota z groszami; kropki tysięcy pojawiają się same. Z `ustawWalute` walutę wybiera się w polu (€ albo zł).
-function PoleKwoty({ id, wartosc, ustaw, waluta, ustawWalute }: { id: string; wartosc: number | null; ustaw: (v: number | null) => void; waluta: Wal; ustawWalute?: (w: Wal) => void }) {
+function WyborWaluty({ waluta, ustaw }: { waluta: Wal; ustaw: (w: Wal) => void }) {
+  return (
+    <ToggleGroup type="single" size="sm" spacing={1} className="mr-1 shrink-0" aria-label="Waluta" value={waluta} onValueChange={(v) => v && ustaw(v as Wal)}>
+      <ToggleGroupItem value="EUR" aria-label="Euro" className="min-w-8">€</ToggleGroupItem>
+      <ToggleGroupItem value="PLN" aria-label="Złote" className="min-w-8">zł</ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
+
+// Kwota z groszami; kropki tysięcy pojawiają się same. Walutę (€ albo zł) wybiera się w polu.
+function PoleKwoty({ id, wartosc, ustaw, waluta, ustawWalute }: { id: string; wartosc: number | null; ustaw: (v: number | null) => void; waluta: Wal; ustawWalute: (w: Wal) => void }) {
   const [t, ustawT] = React.useState(() => kwotaNaTekst(wartosc))
   const [poprzednia, ustawPoprzednia] = React.useState(wartosc)
   if (wartosc !== poprzednia) { // kwota zmieniona z zewnątrz (np. z nocnego skanu)
@@ -105,12 +117,7 @@ function PoleKwoty({ id, wartosc, ustaw, waluta, ustawWalute }: { id: string; wa
     if (kwotaLiczba(t) !== wartosc) ustawT(kwotaNaTekst(wartosc))
   }
   return (
-    <ZJednostka jednostka={!ustawWalute ? (waluta === "EUR" ? "€" : "zł") : (
-      <ToggleGroup type="single" size="sm" spacing={1} className="mr-1 shrink-0" aria-label="Waluta" value={waluta} onValueChange={(v) => v && ustawWalute(v as Wal)}>
-        <ToggleGroupItem value="EUR" aria-label="Euro" className="min-w-8">€</ToggleGroupItem>
-        <ToggleGroupItem value="PLN" aria-label="Złote" className="min-w-8">zł</ToggleGroupItem>
-      </ToggleGroup>
-    )}>
+    <ZJednostka jednostka={<WyborWaluty waluta={waluta} ustaw={ustawWalute} />}>
       <Input id={id} inputMode="decimal" autoComplete="off" className={wJednostce} value={t}
         onChange={(e) => { const x = kwotaTekst(e.target.value); ustawT(x); ustaw(kwotaLiczba(x)) }} />
     </ZJednostka>
@@ -316,7 +323,8 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
   }
 
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
-  const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (f.transport ?? 0)
+  const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
+  const przeliczone = f.transport !== null && f.walutaTransportu !== f.waluta // transport w innej walucie niż zakup
   const dalej = () => { ustawKrok((k) => Math.min(2, k + 1)); document.getElementById("okno-mojego-auta")?.scrollTo(0, 0) }
   const wstecz = () => { ustawKrok((k) => Math.max(0, k - 1)); document.getElementById("okno-mojego-auta")?.scrollTo(0, 0) }
 
@@ -391,11 +399,12 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
       <section className="flex flex-col gap-4">
         <h3 className="font-semibold">Ceny</h3>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustawWalute={(w) => zmien({ waluta: w })} ustaw={(v) => zmien({ zakup: v })} /></Pole>
-          <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.waluta} ustaw={(v) => zmien({ transport: v })} /></Pole>
+          <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustawWalute={(w) => zmien(f.transport === null ? { waluta: w, walutaTransportu: w } : { waluta: w })} ustaw={(v) => zmien({ zakup: v })} /></Pole>
+          <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.walutaTransportu} ustawWalute={(w) => zmien({ walutaTransportu: w })} ustaw={(v) => zmien({ transport: v })} /></Pole>
           <div className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-sm font-medium">Razem z transportem</span>
-            <span className="text-base font-semibold tabular-nums">{razem === null ? "—" : kw(razem, f.waluta)}</span>
+            <span className="text-base font-semibold tabular-nums">{razem === null ? "—" : kw(przeliczone ? Math.round(razem) : razem, f.waluta)}</span>
+            {przeliczone && <span className="text-xs text-muted-foreground">{opisKursu(kurs)}</span>}
           </div>
           <div className="sm:col-span-2"><Rynek f={f} zSkanu={zSkanu} kurs={kurs} pokaz={ustawOferty} /></div>
           <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
@@ -435,7 +444,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
 
           <div className="px-4 py-5 sm:px-6">
             {krok === 0 && krok1}
-            {krok === 1 && <Stan f={f} zmien={zmien} zdjecia={zdjecia} adresy={adresy} dodajZdjecie={async (p) => (await wgrajDo(await autoDoZdjec(), "inne", [p]))[0]} />}
+            {krok === 1 && <Stan f={f} kurs={kurs} zmien={zmien} zdjecia={zdjecia} adresy={adresy} dodajZdjecie={async (p) => (await wgrajDo(await autoDoZdjec(), "inne", [p]))[0]} />}
             {krok === 2 && (
               <Zdjecia nazwa={tytul} zdjecia={zdjecia} adresy={adresy} wgrywanie={wgrywanie} zatrzymaj={zatrzymaj} zmienZdjecia={zmienZdjecia}
                 wgraj={async (r, pliki) => {
@@ -524,11 +533,12 @@ function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz | unde
 }
 
 // ---- Krok 2: Stan ----
-function Stan({ f, zmien, zdjecia, adresy, dodajZdjecie }: {
-  f: Formularz; zmien: (z: Partial<Formularz>) => void; zdjecia: Zdjecie[]; adresy: Record<string, string>; dodajZdjecie: (p: File) => Promise<Zdjecie | undefined>
+function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
+  f: Formularz; kurs: number; zmien: (z: Partial<Formularz>) => void; zdjecia: Zdjecie[]; adresy: Record<string, string>; dodajZdjecie: (p: File) => Promise<Zdjecie | undefined>
 }) {
   const [opis, ustawOpis] = React.useState("")
   const [kwota, ustawKwote] = React.useState("")
+  const [waluta, ustawWalute] = React.useState<Wal>(f.szkody.at(-1)?.waluta ?? f.waluta) // jak przy ostatniej szkodzie
   const [zdjecie, ustawZdjecie] = React.useState<string | null>(null)
   const [wybor, ustawWybor] = React.useState(false)
   const [wgrywam, ustawWgrywam] = React.useState(false)
@@ -536,11 +546,13 @@ function Stan({ f, zmien, zdjecia, adresy, dodajZdjecie }: {
   const opisRef = React.useRef<HTMLInputElement>(null)
   const dodaj = () => {
     if (!opis.trim()) return opisRef.current?.focus()
-    zmien({ szkody: [...f.szkody, { opis: opis.trim(), kwota: kwotaLiczba(kwota), zdjecie }] })
+    zmien({ szkody: [...f.szkody, { opis: opis.trim(), kwota: kwotaLiczba(kwota), waluta, zdjecie }] })
     ustawOpis(""); ustawKwote(""); ustawZdjecie(null)
     opisRef.current?.focus()
   }
-  const suma = f.szkody.reduce((s, x) => s + (x.kwota ?? 0), 0)
+  const waluty = new Set(f.szkody.filter((x) => x.kwota).map((x) => x.waluta ?? f.waluta))
+  const walutaSumy = waluty.size === 1 ? [...waluty][0] : f.waluta // różne waluty: suma w walucie zakupu
+  const suma = sumaSzkod(f.szkody, f.waluta, walutaSumy, kurs)
   const enter = (e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); dodaj() } }
   const zdj = (id?: string | null) => zdjecia.find((z) => z.id === id)
   const obrazy = zdjecia.filter((z) => !czyPdf(z)).sort(poKolei)
@@ -554,19 +566,19 @@ function Stan({ f, zmien, zdjecia, adresy, dodajZdjecie }: {
               <div key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
                 {zdj(x.zdjecie) && adresy[zdj(x.zdjecie)!.sciezka] && <img src={adresy[zdj(x.zdjecie)!.sciezka]} alt="" className="h-9 w-12 shrink-0 rounded object-cover" />}
                 <span className="min-w-0 flex-1 break-words">{x.opis}</span>
-                <span className="shrink-0 tabular-nums">{x.kwota === null ? "" : kw(x.kwota, f.waluta)}</span>
+                <span className="shrink-0 tabular-nums">{x.kwota === null ? "" : kw(x.kwota, x.waluta ?? f.waluta)}</span>
                 <Button variant="ghost" size="icon-sm" aria-label="Usuń szkodę" onClick={() => zmien({ szkody: f.szkody.filter((_, j) => j !== i) })}><XIcon /></Button>
               </div>
             ))}
-            {suma > 0 && <div className="flex justify-between bg-muted/50 px-3 py-2 pr-12 text-sm font-semibold"><span>Razem</span><span className="tabular-nums">{kw(suma, f.waluta)}</span></div>}
+            {suma > 0 && <div className="flex justify-between bg-muted/50 px-3 py-2 pr-12 text-sm font-semibold"><span>Razem{waluty.size > 1 && <span className="block text-xs font-normal text-muted-foreground">{opisKursu(kurs)}</span>}</span><span className="shrink-0 tabular-nums">{kw(waluty.size > 1 ? Math.round(suma) : suma, walutaSumy)}</span></div>}
           </div>
         )}
-        <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2 sm:grid-cols-[1fr_9rem_auto_auto]">
+        <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2 sm:grid-cols-[1fr_12rem_auto_auto]">
           <Pole id="ma-szk-opis" etykieta="Opis szkody" className="col-span-3 sm:col-span-1">
             <Input ref={opisRef} id="ma-szk-opis" autoComplete="off" value={opis} onChange={(e) => ustawOpis(e.target.value)} onKeyDown={enter} />
           </Pole>
           <Pole id="ma-szk-kwota" etykieta="Naprawa">
-            <ZJednostka jednostka={f.waluta === "EUR" ? "€" : "zł"}>
+            <ZJednostka jednostka={<WyborWaluty waluta={waluta} ustaw={ustawWalute} />}>
               <Input id="ma-szk-kwota" inputMode="decimal" autoComplete="off" className={wJednostce} value={kwota} onChange={(e) => ustawKwote(kwotaTekst(e.target.value))} onKeyDown={enter} />
             </ZJednostka>
           </Pole>

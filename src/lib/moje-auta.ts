@@ -46,10 +46,11 @@ export type MojeAuto = {
   zakup_data: string | null
   przyjazd_data: string | null
   transport_kwota: number | null
+  transport_waluta: Wal | null // puste (stare zapisy) = zakup_waluta
   wystawienie_data: string | null
   wystawienie_kwota: number | null // cena, za którą chcę sprzedać (w sprzedaz_waluta)
   min_zysk_kwota: number | null
-  sprzedaz_waluta: Wal // cena wystawienia i sprzedaży; zakup, transport i szkody są w zakup_waluta
+  sprzedaz_waluta: Wal // cena wystawienia i sprzedaży
   sprzedaz_kwota: number | null
   sprzedaz_data: string | null
   notatka: string
@@ -57,7 +58,8 @@ export type MojeAuto = {
   szkody: Szkoda[]
   lista: Record<string, boolean>
 }
-export type Szkoda = { opis: string; kwota: number | null; zdjecie?: string | null }
+// Szkoda bez waluty (stare zapisy) jest w zakup_waluta.
+export type Szkoda = { opis: string; kwota: number | null; waluta?: Wal; zdjecie?: string | null }
 export type NoweAuto = Partial<Omit<MojeAuto, "id" | "utworzono" | "zmieniono">> & { nazwa: string }
 
 // Zdjęcia w trzech grupach.
@@ -87,12 +89,15 @@ export type Rachunek = {
   zakonczone: boolean // zysk z prawdziwej sprzedaży
 }
 
-// Zakup, transport i szkody są w zakup_waluta, ceny sprzedaży w sprzedaz_waluta; `na` to waluta widoku listy.
+// Suma napraw w walucie `na`; szkoda bez waluty jest w walucie zakupu.
+export const sumaSzkod = (szkody: Szkoda[], zakup: Wal, na: Wal, kurs: number) =>
+  szkody.reduce((s, x) => s + (przelicz(x.kwota, x.waluta ?? zakup, na, kurs) ?? 0), 0)
+
+// Każda kwota ma swoją walutę; `na` to waluta widoku listy.
 export function rachunek(a: MojeAuto, kurs: number, na: Wal): Rachunek {
   const w = a.zakup_waluta
-  const kosztyAuta = (a.transport_kwota ?? 0) + a.szkody.reduce((s, x) => s + (x.kwota ?? 0), 0)
   const zakup = przelicz(a.zakup_kwota, w, na, kurs)
-  const koszty = przelicz(kosztyAuta, w, na, kurs) ?? 0
+  const koszty = (przelicz(a.transport_kwota, a.transport_waluta ?? w, na, kurs) ?? 0) + sumaSzkod(a.szkody, w, na, kurs)
   const razem = zakup === null ? null : zakup + koszty
   const sprzedaz = przelicz(a.sprzedaz_kwota, a.sprzedaz_waluta, na, kurs)
   const cena = sprzedaz ?? przelicz(a.wystawienie_kwota, a.sprzedaz_waluta, na, kurs)

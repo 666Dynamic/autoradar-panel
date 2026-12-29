@@ -73,7 +73,7 @@ Plik `src/components/okno-mojego-auta.tsx`. Jedno okno na „Dodaj auto” i na 
   - VIN rozpoznawany za darmo, bez serwisów (`src/lib/vin.ts`): marka zawsze, model i rocznik dla grupy VW, model dla Mercedesa. Gdy kod pasuje do dwóch modeli, są przyciski wyboru.
   - Marka i model z listy z wyszukiwaniem (`src/lib/marki.ts`), reszta z list. Moc i przebieg wpisuje się cyframi, kropki dochodzą same.
   - Daty (zakup, przyjazd, wystawienie, po sprzedaży też sprzedaż): wpis „8.11” albo kalendarz z wyborem miesiąca i roku.
-  - Ceny z groszami, €/zł wybierane w polu: zakup (w tej walucie są też transport, razem i szkody) i osobno sprzedaż (wystawienie i sprzedaż). Zysk na liście liczy się kursem nocnego skanu. Pola: zakup, transport, razem, Rynek (średnia najtańszych ofert ze skanu i link do Otomoto), cena, za którą chcę sprzedać, link do ogłoszenia.
+  - Ceny z groszami, €/zł wybierane osobno w każdym polu: zakup, transport, każda szkoda, sprzedaż. Sumy z różnych walut i zysk liczą się kursem NBP z nocnego skanu. Pola: zakup, transport, razem, Rynek (średnia najtańszych ofert ze skanu i link do Otomoto), cena, za którą chcę sprzedać, link do ogłoszenia.
 - **2. Stan:** szkody (opis, kwota, opcjonalne zdjęcie), lakier, notatki.
 - **3. Zdjęcia:** grupy Sprzedawca / Moje / Inne, dowolna liczba. Kliknięcie powiększa, przytrzymanie i przesunięcie zmienia kolejność, upuszczenie na zakładce zmienia grupę, × usuwa (z potwierdzeniem). Nowe zdjęcia idą zawsze za ostatnie w grupie; kolejną porcję można dorzucić w trakcie wgrywania. Nowe auto zapisuje się samo przy pierwszym zdjęciu.
 - **Kosz** w stopce usuwa auto ze zdjęciami (z potwierdzeniem).

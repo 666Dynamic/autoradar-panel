@@ -44,7 +44,7 @@ export function Cena({ a, kurs, zmienCene }: { a: MojeAuto; kurs: number; zmienC
       {o && cena !== null && (
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <Liczba tytul="Twoja cena" glowna={kwota(cena, a.sprzedaz_waluta)} mala={kwota(przelicz(cena, a.sprzedaz_waluta, inna, kurs)!, inna)} />
-          <Liczba tytul="Miejsce od najtańszego" glowna={`${o.miejsce} z ${o.razem}`} mala={`${nowa ? "przy starej cenie, " : ""}${dataLabel(o.sprawdzone)}`} />
+          <Liczba tytul="Miejsce od najtańszego" glowna={`${o.miejsce} z ${o.razem}`} mala={nowa ? "przy starej cenie" : dataLabel(o.sprawdzone)} />
         </div>
       )}
       {wiersze.length > 0 && (

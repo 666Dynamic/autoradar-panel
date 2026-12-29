@@ -189,7 +189,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
     zmien(z)
   }
 
-  // Dane z ogłoszenia: nowe auto wypełnia się całe, w zapisanym tylko puste pola i cena. Zdjęcia, gdy auto nie ma żadnych.
+  // Dane z ogłoszenia: nowe auto wypełnia się całe, w zapisanym tylko puste pola, cena i data wystawienia. Zdjęcia, gdy auto nie ma żadnych.
   const pobierz = async () => {
     ustawPobieram(true)
     ustawPobrane(null)
@@ -201,7 +201,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
         wystawienie_data: d.wystawienie_data ?? null, notatka: s(d.notatka), wyposazenie: o.wyposazenie, ogloszenie: o.link,
       }
       const pusty = (v: unknown) => v === null || v === "" || (Array.isArray(v) && !v.length)
-      const pola = Object.fromEntries(Object.entries(nowe).filter(([k, v]) => !pusty(v) && (k === "ogloszenie" || !auto || pusty(f[k as keyof Formularz])))) as Partial<Formularz>
+      const pola = Object.fromEntries(Object.entries(nowe).filter(([k, v]) => !pusty(v) && (k === "ogloszenie" || k === "wystawienie_data" || !auto || pusty(f[k as keyof Formularz])))) as Partial<Formularz>
       zmien({ ...pola, ...(o.cena !== null ? { docelowa: o.cena, walutaSprzedazy: o.waluta } : {}), ...(!auto ? { status: "na_sprzedaz" as Status, ...(f.zrodlo_id ? {} : { zrodlo: "inne" as const }) } : {}) })
       const zdj = zdjecia.length ? [] : o.zdjecia
       ustawZLinku(zdj)

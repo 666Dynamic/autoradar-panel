@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { MARKI } from "@/lib/marki"
+import { ogloszenie, POLA_OGLOSZENIA } from "@/lib/ogloszenia"
 import type { Wiersz } from "@/lib/auta"
 import { linkMobile } from "@/lib/mobile"
 import { zAuta1, kwotaLiczba, kwotaTekst, nastepnyNumer, przelicz, przesun, rachunek, zPolskiej, type MojeAuto, type Zdjecie } from "@/lib/moje-auta"
@@ -122,6 +123,12 @@ describe("Moje auta: wpisywanie", () => {
     expect(linkiRynku(zAuta1(r), r)).toEqual({ otomoto: r.search_url, mobile: linkMobile(r) })
     expect(linkiRynku({ ...zAuta1(r), przebieg_km: 250000 }, r).otomoto).toContain("290000")
     expect(linkiRynku(zAuta1(r)).otomoto).toBe(linkOtomoto(zAuta1(r)))
+  })
+  it("post auta z placu nie mówi o sprowadzaniu", () => {
+    const t = ogloszenie({ ...POLA_OGLOSZENIA, kraj: "PL", auto: "Audi A4", rejestracja: "05.2018", przebieg: "240000", cena: "50000", waluta: "pln" }, "sprzedaz")
+    expect(t).toContain("Na sprzedaż: Audi A4 (2018)")
+    expect(t).toContain("Cena za auto: 50 000 zł")
+    expect(t).not.toMatch(/sprowadz|import/i)
   })
   it("link do mobile.de z tymi samymi zasadami", () => {
     const q = new URL(linkMobileMoje(a4())!).searchParams

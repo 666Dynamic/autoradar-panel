@@ -1,17 +1,15 @@
 import * as React from "react"
-import { CheckIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, FolderOpenIcon, ShoppingCartIcon } from "lucide-react"
+import { DownloadIcon, ExternalLinkIcon, FolderOpenIcon, ShoppingCartIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Galeria, Post, PrzyciskLinku, SprawdzAuto } from "@/components/karta-auta"
 import { Liczba, Lista } from "@/components/liczby"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { dodatki, endLabel, kolorPL, powodBraku, kwota, lokalizacja, offersLabel, oplatyAuto1, pieniadze, specyfikacjaAuta, stawkaAkcyzy, wyposazenieOkna, type Waluta, type Wiersz } from "@/lib/auta"
 import { MARZA, OPIS_TYPU, doOgloszenia, type AutoDania } from "@/lib/dania"
@@ -25,40 +23,12 @@ import { ostrzezenie } from "@/lib/ostrzezenia"
 import { odczytajOferty, odczytajTransport, zapiszOferte, zapiszTransport } from "@/lib/pamiec"
 import { cn } from "@/lib/utils"
 
+const teksty = (o: Ogloszenie) => ({ facebook: ogloszenie(o, "zamowienie"), whatsapp: ogloszenie(o, "whatsapp") })
 const dzien = (d: string) => d.slice(8, 10) + "." + d.slice(5, 7)
-
-function Tekst({ id, rodzaj, domyslny }: { id: string; rodzaj: "whatsapp" | "facebook"; domyslny: string }) {
-  const [tresc, ustaw] = React.useState(() => odczytajOferty()[id]?.[rodzaj] ?? domyslny)
-  const [skopiowano, ustawSkopiowano] = React.useState(false)
-  const kopiuj = () => navigator.clipboard.writeText(tresc).then(() => {
-    ustawSkopiowano(true)
-    setTimeout(() => ustawSkopiowano(false), 1500)
-  }, () => toast.error("Nie udało się skopiować."))
-  return (
-    <div className="relative">
-      <Textarea className="max-h-40 pr-10" value={tresc} onChange={(e) => { ustaw(e.target.value); zapiszOferte(id, { [rodzaj]: e.target.value }) }} />
-      <Button variant="ghost" size="icon-sm" className="absolute top-1.5 right-1.5" aria-label="Kopiuj tekst" onClick={kopiuj}>
-        {skopiowano ? <CheckIcon /> : <CopyIcon />}
-      </Button>
-    </div>
-  )
-}
 
 function Zdjecia({ auto, zdjecia }: { auto: Wiersz; zdjecia: string[] }) {
   const [wybrane, ustawWybrane] = React.useState<string[]>(() => odczytajOferty()[auto.id]?.zdjecia ?? [])
   const [postep, ustawPostep] = React.useState<string | null>(null)
-  const [api, ustawApi] = React.useState<CarouselApi>()
-  const [biezace, ustawBiezace] = React.useState(0)
-  const miniatury = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    if (!api) return
-    const pokaz = () => {
-      ustawBiezace(api.selectedScrollSnap())
-      miniatury.current?.children[api.selectedScrollSnap()]?.scrollIntoView({ block: "nearest", inline: "nearest" })
-    }
-    api.on("select", pokaz)
-    return () => { api.off("select", pokaz) }
-  }, [api])
   const zmien = (lista: string[]) => { ustawWybrane(lista); zapiszOferte(auto.id, { zdjecia: lista }) }
   const pobierz = async () => {
     ustawPostep("Pakuję…")
@@ -74,29 +44,9 @@ function Zdjecia({ auto, zdjecia }: { auto: Wiersz; zdjecia: string[] }) {
   if (!zdjecia.length) return <p className="text-sm text-muted-foreground">Brak zdjęć.</p>
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Carousel className="mx-10" opts={{ loop: true }} setApi={ustawApi}>
-        <CarouselContent>
-          {zdjecia.map((url, i) => (
-            <CarouselItem key={url} className="relative">
-              <img src={url} alt={`${auto.title}, zdjęcie ${i + 1}`} loading="lazy" className="mx-auto max-h-[38svh] rounded-lg object-contain" />
-              <Checkbox className="absolute top-2 left-6 size-5 bg-background max-md:size-6" aria-label={`Wybierz zdjęcie ${i + 1}`} checked={wybrane.includes(url)} onCheckedChange={(v) => zmien(zdjecia.filter((x) => (x === url ? v === true : wybrane.includes(x))))} />
-            </CarouselItem>
-          ))}
-        </CarouselContent>
-        <CarouselPrevious type="button" />
-        <CarouselNext type="button" />
-      </Carousel>
-      {zdjecia.length > 1 && (
-        <div ref={miniatury} className="flex gap-1.5 overflow-x-auto p-0.5 pb-1">
-          {zdjecia.map((url, i) => (
-            <button key={url} type="button" aria-label={`Pokaż zdjęcie ${i + 1}`} onClick={() => api?.scrollTo(i)}
-              className={cn("relative shrink-0 overflow-hidden rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50", i === biezace ? "ring-2 ring-primary" : "opacity-60 hover:opacity-100")}>
-              <img src={url} alt="" loading="lazy" className="h-12 w-16 object-cover" />
-              {wybrane.includes(url) && <CheckIcon className="absolute top-0.5 left-0.5 size-3.5 rounded-sm bg-primary p-0.5 text-primary-foreground" />}
-            </button>
-          ))}
-        </div>
-      )}
+      <Galeria nazwa={auto.title} zdjecia={zdjecia} zaznaczone={wybrane} naZdjeciu={(url, i) => (
+        <Checkbox className="absolute top-2 left-6 size-5 bg-background max-md:size-6" aria-label={`Wybierz zdjęcie ${i + 1}`} checked={wybrane.includes(url)} onCheckedChange={(v) => zmien(zdjecia.filter((x) => (x === url ? v === true : wybrane.includes(x))))} />
+      )} />
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span>Wybrane {wybrane.length} z {zdjecia.length}</span>
         <Button variant="ghost" size="sm" onClick={() => zmien(zdjecia)}>Wszystkie</Button>
@@ -217,26 +167,6 @@ function KosztCalkowity({ auto, s, waluta, kurs }: { auto: Wiersz; s?: Szczegoly
   )
 }
 
-// Post do ręcznej publikacji, ten sam w Auto1 i Danii (wzory właściciela). Tekst można poprawić; zostaje w tej przeglądarce.
-function Post({ id, o, zip, dopisek }: { id: string; o: Ogloszenie; zip?: string | null; dopisek: string }) {
-  return (
-    <div className="flex flex-col gap-2 rounded-lg border p-3">
-      <h3 className="text-sm font-medium">Post</h3>
-      <Tabs defaultValue="facebook">
-        <TabsList>
-          <TabsTrigger value="facebook">Możliwość sprowadzenia</TabsTrigger>
-          <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
-        </TabsList>
-        <TabsContent value="facebook"><Tekst id={id} rodzaj="facebook" domyslny={ogloszenie(o, "zamowienie")} /></TabsContent>
-        <TabsContent value="whatsapp"><Tekst id={id} rodzaj="whatsapp" domyslny={ogloszenie(o, "whatsapp")} /></TabsContent>
-      </Tabs>
-      {/* Zip z Dropboxa (dl=1) pobiera przeglądarka, serwer niczego z Dropboxa nie pobiera. */}
-      {zip && <Button asChild size="sm"><a href={zip} target="_blank" rel="noopener"><DownloadIcon />Pobierz wszystkie zdjęcia (ZIP)</a></Button>}
-      <p className="text-xs text-muted-foreground">{dopisek}</p>
-    </div>
-  )
-}
-
 // „Kupiłem”: teczka w Moich autach z danymi tego auta; zdjęcia kopiują się tam w tle. Drugie kliknięcie potwierdza.
 function Kupilem({ auto, s, zamknij }: { auto: Wiersz; s?: Szczegoly; zamknij: () => void }) {
   const [krok, ustawKrok] = React.useState<"start" | "pewne" | "czekam">("start")
@@ -256,8 +186,7 @@ function Kupilem({ auto, s, zamknij }: { auto: Wiersz; s?: Szczegoly; zamknij: (
   )
 }
 
-// bezZakupu: okno otwarte z Moich aut (auto już tam jest), więc bez „Kupiłem”, żeby nie dodać go drugi raz.
-export function OknoAuta({ auto, waluta, kurs, zamknij, widziany, bezZakupu }: { auto: Wiersz | null; waluta: Waluta; kurs: number; zamknij: () => void; widziany: (id: string) => void; bezZakupu?: boolean }) {
+export function OknoAuta({ auto, waluta, kurs, zamknij, widziany }: { auto: Wiersz | null; waluta: Waluta; kurs: number; zamknij: () => void; widziany: (id: string) => void }) {
   const [szczegoly, ustaw] = React.useState<Record<string, Szczegoly> | null>(null)
   React.useEffect(() => {
     if (auto && !auto.dania) wczytajSzczegoly().then(ustaw) // Dania nie ma szczegoly.json
@@ -276,19 +205,13 @@ export function OknoAuta({ auto, waluta, kurs, zamknij, widziany, bezZakupu }: {
               <DialogDescription>{auto.id}{auto.unroadworthy ? " · niezdatne do jazdy" : ""}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-wrap gap-2">
-              {auto.auto1_url && <Button asChild variant="outline" size="sm" className="flex-1"><a href={auto.auto1_url} target="_blank" rel="noopener">Auto1<ExternalLinkIcon /></a></Button>}
-              {auto.search_url && <Button asChild variant="outline" size="sm" className="flex-1"><a href={auto.search_url} target="_blank" rel="noopener" onClick={() => widziany(auto.id)}>Otomoto<ExternalLinkIcon /></a></Button>}
-              {mobile && <Button asChild variant="outline" size="sm" className="flex-1"><a href={mobile} target="_blank" rel="noopener">mobile.de<ExternalLinkIcon /></a></Button>}
-              {s?.report && <Button asChild variant="outline" size="sm" className="flex-1"><a href={s.report} target="_blank" rel="noopener">Raport<ExternalLinkIcon /></a></Button>}
-              {!bezZakupu && <Kupilem key={auto.id} auto={auto} s={s} zamknij={zamknij} />}
+              {auto.auto1_url && <PrzyciskLinku nazwa="Auto1" url={auto.auto1_url} />}
+              {auto.search_url && <PrzyciskLinku nazwa="Otomoto" url={auto.search_url} onClick={() => widziany(auto.id)} />}
+              {mobile && <PrzyciskLinku nazwa="mobile.de" url={mobile} />}
+              {s?.report && <PrzyciskLinku nazwa="Raport" url={s.report} />}
+              <Kupilem key={auto.id} auto={auto} s={s} zamknij={zamknij} />
             </div>
-            {/* Sprawdzenie auta: tylko linki, panel niczego z tych stron nie pobiera. */}
-            <div className="-mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm text-muted-foreground">
-              <span className="mr-1">Sprawdź auto:</span>
-              {(dk ? linkiSprawdzenia(dk.dania.vin, true) : [CARVERTICAL]).map((l) => (
-                <Button key={l.nazwa} asChild variant="link" size="sm" className="h-7 px-1.5"><a href={l.url} target="_blank" rel="noopener">{l.nazwa}<ExternalLinkIcon /></a></Button>
-              ))}
-            </div>
+            <SprawdzAuto className="-mt-2" linki={dk ? linkiSprawdzenia(dk.dania.vin, true) : [CARVERTICAL]} />
             <Ceny auto={auto} waluta={waluta} />
             {dk ? (
               // Dania: jedno zdjęcie ze strony dostawcy; komplet jest w jego folderze Dropbox.
@@ -316,9 +239,9 @@ export function OknoAuta({ auto, waluta, kurs, zamknij, widziany, bezZakupu }: {
                 ...(ostrzezenie(auto) ? [["Uwaga", "średnia z jednej oferty, sprawdź ręcznie"] as [string, string]] : [])]} />}
             </div>
             {!dk && <KosztCalkowity key={`koszt-${auto.id}`} auto={auto} s={s} waluta={waluta} kurs={kurs} />}
-            {dk ? <Post key={`post-${auto.id}`} id={auto.id} o={doOgloszenia(dk)} zip={dk.dania.zip}
+            {dk ? <Post key={`post-${auto.id}`} id={auto.id} {...teksty(doOgloszenia(dk))} zip={dk.dania.zip}
                 dopisek={`Cena w poście: cena dostawcy + ${pieniadze(MARZA, "eur")}.${dk.dania.folder ? "" : " Dostawca nie podał folderu zdjęć."}`} />
-              : szczegoly && <Post key={`post-${auto.id}`} id={auto.id} o={ogloszenieZAuto1(auto, s)} dopisek="Auto1 nie podaje VIN-u ani ceny sprzedaży: dopisz je w tekście." />}
+              : szczegoly && <Post key={`post-${auto.id}`} id={auto.id} {...teksty(ogloszenieZAuto1(auto, s))} dopisek="Auto1 nie podaje VIN-u ani ceny sprzedaży: dopisz je w tekście." />}
             {sprzet.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {sprzet.map(([nazwa, rzadkie]) => <Badge key={nazwa} variant={rzadkie ? "secondary" : "outline"}>{nazwa}</Badge>)}

@@ -116,9 +116,10 @@ function wzorWlasciciela(o: Ogloszenie, wzor: string, skad: string) {
       ODSTEP, "Zainteresowany? Napisz wiadomość.",
     )
   }
+  const naSprzedaz = wzor === "sprzedaz" // auto właściciela, już w Polsce: bez słów o sprowadzaniu
   const silnik = [[pojemnosc(o), o.paliwo.toLowerCase()].filter(Boolean).join(" "), moc(o), o.skrzynia.toLowerCase()].filter(Boolean).join(", ")
   return linie(
-    `Możliwość sprowadzenia na zamówienie: ${o.auto}${rok(o) ? ` (${rok(o)})` : ""}${skad ? ` ${skad}` : ""}`, ODSTEP,
+    `${naSprzedaz ? "Na sprzedaż" : "Możliwość sprowadzenia na zamówienie"}: ${o.auto}${rok(o) ? ` (${rok(o)})` : ""}${skad ? ` ${skad}` : ""}`, ODSTEP,
     W_KRAJU[o.kraj] ? `Nasz zaufany kontrahent ${W_KRAJU[o.kraj]} posiada na sprzedaż następujący pojazd. Możemy zająć się całym procesem jego sprowadzenia.`
       : "Posiadamy na sprzedaż następujący pojazd.", ODSTEP,
     nazwa && `• Model: ${nazwa}`, o.rejestracja && `• Data pierwszej rejestracji: ${o.rejestracja}`, silnik && `• Silnik: ${silnik}`,
@@ -126,14 +127,14 @@ function wzorWlasciciela(o: Ogloszenie, wzor: string, skad: string) {
     ...(atuty(o).length ? [ODSTEP, "Najważniejsze informacje o tym egzemplarzu:", ...atuty(o).map((a) => `• ${a}`)] : []),
     ODSTEP, kwota && `Cena za auto: ${kwota}`, ODSTEP,
     skad && "Zajmujemy się całością procesu importu: weryfikacją, transportem i formalnościami.", ODSTEP,
-    "Jeśli jesteś zainteresowany sprowadzeniem tego konkretnego egzemplarza lub szukasz podobnego modelu, napisz do nas wiadomość.",
+    naSprzedaz ? "Jeśli jesteś zainteresowany, napisz do nas wiadomość." : "Jeśli jesteś zainteresowany sprowadzeniem tego konkretnego egzemplarza lub szukasz podobnego modelu, napisz do nas wiadomość.",
   )
 }
 
 // Puste pola znikają z tekstu, więc ogłoszenie da się zrobić z samą nazwą i ceną.
 export function ogloszenie(o: Ogloszenie, wzor: string) {
   const [, , flaga, skad] = kraj(o) ?? ["", "", "", ""]
-  if (wzor === "zamowienie" || wzor === "oferta") return wzorWlasciciela(o, wzor, skad)
+  if (wzor === "zamowienie" || wzor === "sprzedaz" || wzor === "oferta") return wzorWlasciciela(o, wzor, skad)
   return linie(`${flaga} ${o.auto}`.trim(), o.vin, o.wersja, o.paliwo, o.rejestracja, przebieg(o), moc(o), cena(o), ...atuty(o).map((a) => `✅ ${a}`))
 }
 

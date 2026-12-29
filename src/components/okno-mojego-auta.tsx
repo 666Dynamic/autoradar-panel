@@ -1,19 +1,18 @@
 // Okno auta z Moich aut. Nowe auto: trzy kroki (Dane, Stan, Zdjęcia). Zapisane auto: zakładki z Podsumowaniem na początku.
 // Rozmiar okna jest stały; przewija się tylko treść. Składane z gotowych komponentów shadcn.
 import * as React from "react"
-import { CarIcon, ExternalLinkIcon, ImageIcon, SquareIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react"
+import { ImageIcon, SquareIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Galeria, Post, PrzyciskLinku, SprawdzAuto } from "@/components/karta-auta"
 import { Liczba, Lista } from "@/components/liczby"
-import { OknoAuta } from "@/components/okno-auta"
 import { Pole, PoleDaty, PoleKwoty, PoleLiczby, PoleZListy } from "@/components/pola"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
@@ -23,9 +22,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { Wybor } from "@/components/wybor"
 import { pieniadze, przygotuj, type Wiersz } from "@/lib/auta"
 import type { Dane } from "@/lib/dane"
+import { ogloszenie, POLA_OGLOSZENIA, type Ogloszenie } from "@/lib/ogloszenia"
 import { LATA, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
-import { linkiRynku, type DoPorownania } from "@/lib/rynek"
-import { linkiSprawdzenia } from "@/lib/sprawdz"
+import { linkiRynku } from "@/lib/rynek"
+import { CARVERTICAL, linkiSprawdzenia } from "@/lib/sprawdz"
 import {
   czyPdf, dataLabel, dniOd, dodajAuto, NAZWA_STATUSU, nastepnyNumer, pamietanaWaluta, poKolei, przelicz, przesun, rachunek, RODZAJE, STATUSY, sumaSzkod,
   usunAuto, usunZdjecie, zAuta1, zapamietajWalute, zmienAuto, zmienZdjecie,
@@ -45,11 +45,11 @@ const kw = (n: number | null, w: Wal) =>
   n === null ? "—" : `${n.toLocaleString("de-DE", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })} ${w === "EUR" ? "€" : "zł"}`
 
 const druga = (w: Wal): Wal => (w === "EUR" ? "PLN" : "EUR")
-// Kwota w swojej walucie, a pod nią (albo obok) mniejsza w drugiej, po kursie z nocnego skanu.
-function WDwochWalutach({ kwota, waluta, kurs, obok }: { kwota: number | null; waluta: Wal; kurs: number; obok?: boolean }) {
-  if (kwota === null) return <>{obok ? "—" : ""}</>
+// Kwota w swojej walucie, a pod nią mniejsza w drugiej, po kursie z nocnego skanu.
+function WDwochWalutach({ kwota, waluta, kurs }: { kwota: number | null; waluta: Wal; kurs: number }) {
+  if (kwota === null) return null
   return (
-    <span className={cn("tabular-nums", obok ? "inline-flex flex-wrap items-baseline justify-end gap-x-2" : "flex flex-col items-end")}>
+    <span className="flex flex-col items-end tabular-nums">
       <span>{kw(Math.round(kwota * 100) / 100, waluta)}</span>
       <span className="text-xs font-normal text-muted-foreground">{kw(Math.round(przelicz(kwota, waluta, druga(waluta), kurs)!), druga(waluta))}</span>
     </span>
@@ -118,7 +118,6 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
   const [czekam, ustawCzekam] = React.useState(false)
   const [pytanie, ustawPytanie] = React.useState<"zamknij" | "usun" | null>(null)
   const [zVin, ustawZVin] = React.useState<{ marka: string; model: string; rok: string }>({ marka: "", model: "", rok: "" })
-  const [oferty, ustawOferty] = React.useState<Wiersz | null>(null)
   const id = React.useRef<string | null>(auto?.id ?? null) // do zapisów (asynchronicznie)
   const [wBazie, ustawWBazie] = React.useState(!!auto) // do wyświetlania
   const zmien = (z: Partial<Formularz>) => { ustawF((x) => ({ ...x, ...z })); ustawZmienione(true) }
@@ -185,7 +184,6 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
   const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
-  const srednia = zSkanu?.o_eur ?? null
   const krok = KROKI.findIndex(([k]) => k === zakladka)
 
   // ---- Dane ----
@@ -222,12 +220,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
             </AlertDescription></Alert>
           )}
           {linkiSprawdzenia(czystyVin(f.vin), f.zrodlo === "dania").length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm text-muted-foreground">
-              <span className="mr-1">Sprawdź auto:</span>
-              {linkiSprawdzenia(czystyVin(f.vin), f.zrodlo === "dania").map((l) => (
-                <Button key={l.nazwa} asChild variant="link" size="sm" className="h-7 px-1.5"><a href={l.url} target="_blank" rel="noopener">{l.nazwa}<ExternalLinkIcon /></a></Button>
-              ))}
-            </div>
+            <SprawdzAuto linki={linkiSprawdzenia(czystyVin(f.vin), f.zrodlo === "dania")} />
           )}
         </Pole>
         <Pole id="ma-marka" etykieta="Marka">
@@ -261,12 +254,8 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
         <div className="grid gap-4 sm:grid-cols-2">
           <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustawWalute={(w) => zmien(f.transport === null ? { waluta: w, walutaTransportu: w } : { waluta: w })} ustaw={(v) => zmien({ zakup: v })} /></Pole>
           <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.walutaTransportu} ustawWalute={(w) => zmien({ walutaTransportu: w })} ustaw={(v) => zmien({ transport: v })} /></Pole>
-          <div className="flex flex-col gap-2 sm:col-span-2">
-            <div className={cn("grid gap-2 sm:gap-4", srednia !== null && "grid-cols-2")}>
-              <Liczba tytul="Razem z transportem" glowna={pelne(przelicz(razem, f.waluta, waluta, kurs), waluta)} mala={pelne(przelicz(razem, f.waluta, druga(waluta), kurs), druga(waluta))} />
-              {srednia !== null && <Liczba tytul="Otomoto" opis={`średnia z ${zSkanu!.compared}`} glowna={pelne(przelicz(srednia, "EUR", waluta, kurs), waluta)} mala={pelne(przelicz(srednia, "EUR", druga(waluta), kurs), druga(waluta))} />}
-            </div>
-            <Podobne a={doBazy(f, auto)} zSkanu={zSkanu}>{srednia !== null && <Button variant="outline" size="sm" className="flex-1" onClick={() => ustawOferty(zSkanu!)}>Oferty ze skanu</Button>}</Podobne>
+          <div className="sm:col-span-2">
+            <Liczba tytul="Razem z transportem" glowna={pelne(przelicz(razem, f.waluta, waluta, kurs), waluta)} mala={pelne(przelicz(razem, f.waluta, druga(waluta), kurs), druga(waluta))} />
           </div>
           <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
           {f.status === "sprzedane" && (
@@ -366,79 +355,67 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
         </AlertDialogContent>
       </AlertDialog>
 
-      <OknoAuta auto={oferty} waluta={f.walutaSprzedazy === "EUR" ? "eur" : "pln"} kurs={kurs} zamknij={() => ustawOferty(null)} widziany={() => {}} bezZakupu />
     </>
   )
 }
 
-// ---- Podsumowanie: tylko do czytania ----
+// ---- Podsumowanie: ta sama karta co w Auto1, tylko do czytania ----
 const pelne = (n: number | null, w: Wal) => pieniadze(n, w === "EUR" ? "eur" : "pln")
-const zPlusem = (n: number | null, w: Wal) => (n !== null && n > 0 ? "+" : "") + pelne(n, w)
+
+// Dane auta do wzorów postów. Kraj PL: auto stoi już u właściciela.
+const doPosta = (a: MojeAuto): Ogloszenie => ({
+  ...POLA_OGLOSZENIA, kraj: "PL", auto: [a.marka, a.model].filter(Boolean).join(" ") || a.nazwa, vin: a.vin ?? "", paliwo: a.paliwo ?? "", skrzynia: a.skrzynia ?? "",
+  rejestracja: a.rej_rok ? [a.rej_miesiac && String(a.rej_miesiac).padStart(2, "0"), a.rej_rok].filter(Boolean).join(".") : s(a.rok),
+  przebieg: s(a.przebieg_km), moc: s(a.moc_km), cena: s(a.wystawienie_kwota && Math.round(a.wystawienie_kwota)), waluta: a.sprzedaz_waluta === "EUR" ? "eur" : "pln",
+})
 
 function Podsumowanie({ a, zSkanu, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; zSkanu?: Wiersz; kurs: number; waluta: Wal; zdjecia: Zdjecie[]; adresy: Record<string, string> }) {
   const r = rachunek(a, kurs, waluta)
-  const r2 = rachunek(a, kurs, druga(waluta))
   const dni = dniOd(a.przyjazd_data, a.sprzedaz_data)
-  const obrazy = RODZAJE.flatMap(([rodzaj]) => zdjecia.filter((z) => z.rodzaj === rodzaj && !czyPdf(z) && adresy[z.sciezka]).sort(poKolei))
-  const naprawy = sumaSzkod(a.szkody, a.zakup_waluta, a.zakup_waluta, kurs)
+  const obrazy = RODZAJE.flatMap(([rodzaj]) => zdjecia.filter((z) => z.rodzaj === rodzaj && !czyPdf(z) && adresy[z.sciezka]).sort(poKolei)).map((z) => adresy[z.sciezka])
   const zrodlo = a.zrodlo === "dania" ? "Dania" : ZRODLA.find(([z]) => z === a.zrodlo)?.[1] ?? "—"
-  const link = a.ogloszenie && /^https?:\/\//.test(a.ogloszenie) ? a.ogloszenie : null
+  const adres = (u: string | null | undefined) => (u && /^https?:\/\//.test(u) ? u : null)
+  const { otomoto, mobile } = linkiRynku(a, zSkanu)
+  const linki = ([["Ogłoszenie", adres(a.ogloszenie)], ["Auto1", a.zrodlo === "auto1" ? adres(zSkanu?.auto1_url ?? a.link) : null], ["Otomoto", otomoto], ["mobile.de", mobile]] as const)
+  const sprawdz = linkiSprawdzenia(a.vin, a.zrodlo === "dania")
+  const post = doPosta(a)
+  // Kwota w walucie listy, obok mała w drugiej.
+  const dwie = (n: number | null, w: Wal = waluta, klasa = "", plus = "") => (n === null ? "—" : (
+    <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2">
+      <span className={klasa}>{plus}{pelne(przelicz(n, w, waluta, kurs), waluta)}</span>
+      <span className="text-xs text-muted-foreground">{plus}{pelne(przelicz(n, w, druga(waluta), kurs), druga(waluta))}</span>
+    </span>
+  ))
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Liczba tytul={r.zakonczone ? "Sprzedane za" : "Cena"} glowna={pelne(r.cena, waluta)} mala={pelne(r2.cena, druga(waluta))} />
-        <Liczba tytul="Zakup + koszty" glowna={pelne(r.razem, waluta)} mala={pelne(r2.razem, druga(waluta))} />
-        <Liczba tytul="Zysk" glowna={zPlusem(r.zysk, waluta)} mala={zPlusem(r2.zysk, druga(waluta))} className={!r.zysk ? "" : r.zysk > 0 ? "text-success" : "text-destructive"} />
-        <Liczba tytul="Na placu" glowna={dni === null ? "—" : `${dni} ${dni === 1 ? "dzień" : "dni"}`} mala={a.przyjazd_data ? `od ${dataLabel(a.przyjazd_data)}` : "brak daty przyjazdu"} />
-      </div>
-      {obrazy.length > 0 ? (
-        <Carousel className="mx-10" opts={{ loop: true }}>
-          <CarouselContent>
-            {obrazy.map((z, i) => (
-              <CarouselItem key={z.id}><img src={adresy[z.sciezka]} alt={`${a.nazwa}, zdjęcie ${i + 1}`} loading="lazy" className="mx-auto max-h-[38svh] rounded-lg object-contain" /></CarouselItem>
-            ))}
-          </CarouselContent>
-          <CarouselPrevious type="button" />
-          <CarouselNext type="button" />
-        </Carousel>
-      ) : (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CarIcon /></EmptyMedia><EmptyDescription>Brak zdjęć</EmptyDescription></EmptyHeader></Empty>
-      )}
+      <div className="flex flex-wrap gap-2">{linki.map(([nazwa, url]) => url && <PrzyciskLinku key={nazwa} nazwa={nazwa} url={url} />)}</div>
+      <SprawdzAuto className="-mt-2" linki={sprawdz.length ? sprawdz : [CARVERTICAL]} />
+      {obrazy.length > 0 ? <div className="flex min-w-0 flex-col gap-2"><Galeria nazwa={a.nazwa} zdjecia={obrazy} /></div> : <p className="text-sm text-muted-foreground">Brak zdjęć.</p>}
       <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
         <Lista tytul="Auto" wiersze={[
           ["Rocznik", a.rok ?? "—"], ["Pierwsza rejestracja", a.rej_rok ? [a.rej_miesiac && String(a.rej_miesiac).padStart(2, "0"), a.rej_rok].filter(Boolean).join(".") : "—"],
           ["Przebieg", a.przebieg_km === null ? "—" : `${a.przebieg_km.toLocaleString("de-DE")} km`], ["Paliwo", a.paliwo ?? "—"], ["Skrzynia", a.skrzynia ?? "—"],
           ["Moc", a.moc_km === null ? "—" : `${a.moc_km} KM`], ["Właściciele", a.wlasciciele ?? "—"], ["VIN", a.vin ?? "—"],
+          ["Skąd", [zrodlo, a.zrodlo_id].filter(Boolean).join(" ")],
         ]} />
         <Lista tytul="Zakup i sprzedaż" wiersze={[
-          ["Skąd", [zrodlo, a.zrodlo_id].filter(Boolean).join(" ")], ["Data zakupu", dataLabel(a.zakup_data)], ["Przyjazd", dataLabel(a.przyjazd_data)], ["Wystawione", dataLabel(a.wystawienie_data)],
+          ["Data zakupu", dataLabel(a.zakup_data)], ["Przyjazd", dataLabel(a.przyjazd_data)], ["Wystawione", dataLabel(a.wystawienie_data)],
           ...(a.status === "sprzedane" ? [["Data sprzedaży", dataLabel(a.sprzedaz_data)] as [string, string]] : []),
-          ["Cena zakupu", <WDwochWalutach kwota={a.zakup_kwota} waluta={a.zakup_waluta} kurs={kurs} obok />],
-          ["Transport", <WDwochWalutach kwota={a.transport_kwota} waluta={a.transport_waluta ?? a.zakup_waluta} kurs={kurs} obok />],
-          ["Naprawy", <WDwochWalutach kwota={naprawy || null} waluta={a.zakup_waluta} kurs={kurs} obok />],
+          ["Na placu", dni === null ? "—" : `${dni} ${dni === 1 ? "dzień" : "dni"}`],
+          ["Cena zakupu", dwie(a.zakup_kwota, a.zakup_waluta)], ["Transport", dwie(a.transport_kwota, a.transport_waluta ?? a.zakup_waluta)],
+          ["Naprawy", dwie(sumaSzkod(a.szkody, a.zakup_waluta, waluta, kurs) || null)], ["Razem koszt", dwie(r.razem)],
+          [r.zakonczone ? "Sprzedane za" : "Cena wystawienia", dwie(r.cena)],
+          ["Zysk", dwie(r.zysk, waluta, !r.zysk ? "" : r.zysk > 0 ? "text-success" : "text-destructive", r.zysk && r.zysk > 0 ? "+" : "")],
         ]} />
       </div>
       {(a.lakier || a.notatka) && (
-        <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
           {([["Lakier", a.lakier], ["Notatki", a.notatka]] as const).map(([t, v]) => v && (
             <div key={t} className="flex flex-col gap-1"><h3 className="font-medium">{t}</h3><p className="break-words whitespace-pre-wrap text-muted-foreground">{v}</p></div>
           ))}
         </div>
       )}
-      <Podobne a={a} zSkanu={zSkanu}>{link && <Button asChild variant="outline" size="sm" className="flex-1"><a href={link} target="_blank" rel="noopener">Moje ogłoszenie<ExternalLinkIcon /></a></Button>}</Podobne>
-    </div>
-  )
-}
-
-// Podobne auta na Otomoto i mobile.de, od najtańszych: żeby wiedzieć, za ile wystawić.
-function Podobne({ a, zSkanu, children }: { a: DoPorownania; zSkanu?: Wiersz; children?: React.ReactNode }) {
-  const { otomoto, mobile } = linkiRynku(a, zSkanu)
-  const linki = ([["Otomoto", otomoto], ["mobile.de", mobile]] as const).filter(([, url]) => url)
-  if (!linki.length && !children) return null
-  return (
-    <div className="flex flex-wrap gap-2">
-      {linki.map(([nazwa, url]) => <Button key={nazwa} asChild variant="outline" size="sm" className="flex-1"><a href={url!} target="_blank" rel="noopener">{nazwa}<ExternalLinkIcon /></a></Button>)}
-      {children}
+      {a.status !== "sprzedane" && <Post id={a.id} nazwaFacebook="Na sprzedaż" facebook={ogloszenie(post, "sprzedaz")} whatsapp={ogloszenie(post, "whatsapp")} />}
     </div>
   )
 }

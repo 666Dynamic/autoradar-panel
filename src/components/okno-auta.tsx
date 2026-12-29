@@ -2,6 +2,7 @@ import * as React from "react"
 import { CheckIcon, CopyIcon, DownloadIcon, ExternalLinkIcon, FolderOpenIcon, ShoppingCartIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Liczba, Lista } from "@/components/liczby"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel"
@@ -137,36 +138,9 @@ function HistoriaCeny({ ceny, waluta, kurs }: { ceny: [string, number | null, nu
   )
 }
 
-function Lista({ tytul, wiersze }: { tytul: string; wiersze: [string, React.ReactNode][] }) {
-  return (
-    <div className="flex flex-col gap-1 text-sm">
-      <h3 className="font-medium">{tytul}</h3>
-      <dl className="flex flex-col gap-1">
-        {wiersze.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-3">
-            <dt className="shrink-0 text-muted-foreground">{k}</dt>
-            <dd className="text-right tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  )
-}
-
 const druga = (waluta: Waluta): Waluta => (waluta === "eur" ? "pln" : "eur")
 // Zielono tylko auto spełniające próg, jak w tabeli; dodatnia poniżej progu bez koloru, ujemna na czerwono.
 const kolor = (n: number | null, ok: boolean) => (n === null ? "" : ok ? "text-success" : n < 0 ? "text-destructive" : "")
-
-// Jedna z trzech głównych liczb na górze okna: duża w wybranej walucie, pod nią mała w drugiej.
-function Liczba({ tytul, opis, glowna, mala, className }: { tytul: string; opis?: string; glowna: string; mala?: string; className?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg border p-2.5 sm:p-3">
-      <span className="truncate text-xs text-muted-foreground">{tytul}{opis && <span className="max-sm:hidden"> · {opis}</span>}</span>
-      <span className={cn("text-base font-semibold tabular-nums whitespace-nowrap sm:text-xl", className)}>{glowna}</span>
-      {mala && <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{mala}</span>}
-    </div>
-  )
-}
 
 function Ceny({ auto, waluta }: { auto: Wiersz; waluta: Waluta }) {
   const d = kwota(auto, "d", waluta) ?? null

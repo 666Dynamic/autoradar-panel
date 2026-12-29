@@ -1,25 +1,33 @@
-// Okno „Dodaj auto” / auto z Moich aut: 3 kroki (Dane, Stan, Zdjęcia) według makiety zatwierdzonej przez właściciela 10.11.2026.
-// To samo okno służy do dodawania i do poprawiania auta. „Zapisz” jest na każdym kroku i zamyka okno.
+// Okno auta z Moich aut. Nowe auto: trzy kroki (Dane, Stan, Zdjęcia). Zapisane auto: zakładki z Podsumowaniem na początku.
+// Rozmiar okna jest stały; przewija się tylko treść. Składane z gotowych komponentów shadcn.
 import * as React from "react"
-import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, ImageIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { CarIcon, ExternalLinkIcon, ImageIcon, SquareIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Liczba, Lista } from "@/components/liczby"
 import { OknoAuta } from "@/components/okno-auta"
+import { Pole, PoleDaty, PoleKwoty, PoleLiczby, PoleZListy } from "@/components/pola"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { Progress } from "@/components/ui/progress"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Wybor } from "@/components/wybor"
-import { przygotuj, type Wiersz } from "@/lib/auta"
+import { pieniadze, przygotuj, type Wiersz } from "@/lib/auta"
 import type { Dane } from "@/lib/dane"
-import { linkOtomoto, MARKI, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
+import { LATA, linkOtomoto, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import {
-  czyPdf, dodajAuto, kwotaLiczba, kwotaNaTekst, kwotaTekst, naPolska, nastepnyNumer, pamietanaWaluta, poKolei, przelicz, przesun, RODZAJE, STATUSY, sumaSzkod,
-  usunAuto, usunZdjecie, zAuta1, zapamietajWalute, zmienAuto, zmienZdjecie, zPolskiej,
+  czyPdf, dataLabel, dniOd, dodajAuto, NAZWA_STATUSU, nastepnyNumer, pamietanaWaluta, poKolei, przelicz, przesun, rachunek, RODZAJE, STATUSY, sumaSzkod,
+  usunAuto, usunZdjecie, zAuta1, zapamietajWalute, zmienAuto, zmienZdjecie,
   type MojeAuto, type NoweAuto, type Rodzaj, type Status, type Szkoda, type Wal, type Zdjecie,
 } from "@/lib/moje-auta"
 import { cn } from "@/lib/utils"
@@ -29,10 +37,7 @@ export type Wgrywanie = { autoId: string; rodzaj: Rodzaj; gotowe: number; razem:
 
 const KLUCZ_WALUTY = "ar_moje_waluta_auta" // ostatnio wybrana waluta zakupu nowego auta
 const KLUCZ_SPRZEDAZY = "ar_moje_waluta_sprzedazy"
-const MIESIACE = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
-const ROK = new Date().getFullYear()
-const LATA = Array.from({ length: ROK - 1989 }, (_, i) => String(ROK - i))
-const KROKI = [["Dane", "auto i ceny"], ["Stan", "szkody, lakier, notatki"], ["Zdjęcia", "wrzuć i ułóż"]] as const
+const KROKI = [["dane", "Dane"], ["stan", "Stan"], ["zdjecia", "Zdjęcia"]] as const
 const ile = (n: number) => (n === 1 ? "zdjęcie" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "zdjęcia" : "zdjęć")
 // Kwota z groszami, gdy są: „7.900,50 €”.
 const kw = (n: number | null, w: Wal) =>
@@ -78,170 +83,15 @@ function doBazy(f: Formularz, stara: MojeAuto | null): NoweAuto {
   }
 }
 
-// ---------- Pola ----------
-
-function Pole({ id, etykieta, children, className }: { id?: string; etykieta: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <Label htmlFor={id}>{etykieta}</Label>
-      {children}
-    </div>
-  )
-}
-
-function ZJednostka({ jednostka, children }: { jednostka: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="flex h-9 items-center rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-      {children}
-      {typeof jednostka === "string" ? <span className="pr-3 text-sm text-muted-foreground">{jednostka}</span> : jednostka}
-    </div>
-  )
-}
-const wJednostce = "h-full border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
-
-function WyborWaluty({ waluta, ustaw }: { waluta: Wal; ustaw: (w: Wal) => void }) {
-  return (
-    <ToggleGroup type="single" size="sm" spacing={1} className="mr-1 shrink-0" aria-label="Waluta" value={waluta} onValueChange={(v) => v && ustaw(v as Wal)}>
-      <ToggleGroupItem value="EUR" aria-label="Euro" className="min-w-8">€</ToggleGroupItem>
-      <ToggleGroupItem value="PLN" aria-label="Złote" className="min-w-8">zł</ToggleGroupItem>
-    </ToggleGroup>
-  )
-}
-
-// Kwota z groszami; kropki tysięcy pojawiają się same. Walutę (€ albo zł) wybiera się w polu.
-function PoleKwoty({ id, wartosc, ustaw, waluta, ustawWalute }: { id: string; wartosc: number | null; ustaw: (v: number | null) => void; waluta: Wal; ustawWalute: (w: Wal) => void }) {
-  const [t, ustawT] = React.useState(() => kwotaNaTekst(wartosc))
-  const [poprzednia, ustawPoprzednia] = React.useState(wartosc)
-  if (wartosc !== poprzednia) { // kwota zmieniona z zewnątrz (np. z nocnego skanu)
-    ustawPoprzednia(wartosc)
-    if (kwotaLiczba(t) !== wartosc) ustawT(kwotaNaTekst(wartosc))
-  }
-  return (
-    <ZJednostka jednostka={<WyborWaluty waluta={waluta} ustaw={ustawWalute} />}>
-      <Input id={id} inputMode="decimal" autoComplete="off" className={wJednostce} value={t}
-        onChange={(e) => { const x = kwotaTekst(e.target.value); ustawT(x); ustaw(kwotaLiczba(x)) }} />
-    </ZJednostka>
-  )
-}
-
-// Liczba całkowita (przebieg, moc) z kropkami tysięcy.
-function PoleLiczby({ id, wartosc, ustaw, jednostka, maks = 9 }: { id: string; wartosc: string; ustaw: (v: string) => void; jednostka: string; maks?: number }) {
-  return (
-    <ZJednostka jednostka={jednostka}>
-      <Input id={id} inputMode="numeric" autoComplete="off" className={wJednostce} value={wartosc ? Number(wartosc).toLocaleString("de-DE") : ""}
-        onChange={(e) => ustaw(e.target.value.replace(/\D/g, "").slice(0, maks))} />
-    </ZJednostka>
-  )
-}
-
-// Data: wpisujesz („8.11”, „08.11.2026”) albo wybierasz z kalendarza z listą miesięcy i lat.
-function PoleDaty({ id, iso, ustaw }: { id: string; iso: string | null; ustaw: (v: string | null) => void }) {
-  const [t, ustawT] = React.useState(naPolska(iso))
-  const [blad, ustawBlad] = React.useState(false)
-  const [otwarty, ustawOtwarty] = React.useState(false)
-  const start = iso ? new Date(iso) : new Date()
-  const [widok, ustawWidok] = React.useState({ r: start.getFullYear(), m: start.getMonth() })
-  const [poprzednia, ustawPoprzednia] = React.useState(iso)
-  if (iso !== poprzednia) { ustawPoprzednia(iso); ustawT(naPolska(iso)) }
-  const zatwierdz = () => {
-    if (!t.trim()) { ustawBlad(false); return ustaw(null) }
-    const x = zPolskiej(t)
-    ustawBlad(!x)
-    if (x) { ustaw(x); ustawT(naPolska(x)) }
-  }
-  const wybierz = (d: number) => {
-    const x = `${widok.r}-${String(widok.m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
-    ustaw(x); ustawT(naPolska(x)); ustawBlad(false); ustawOtwarty(false)
-  }
-  const pierwszy = (new Date(widok.r, widok.m, 1).getDay() + 6) % 7
-  const dni = new Date(widok.r, widok.m + 1, 0).getDate()
-  const dzis = new Date()
-  const przesunM = (o: number) => ustawWidok(({ r, m }) => { const d = new Date(r, m + o, 1); return { r: d.getFullYear(), m: d.getMonth() } })
-  return (
-    <>
-      <div className="flex h-9 items-center rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
-        <Input id={id} inputMode="numeric" autoComplete="off" className={wJednostce} value={t} onChange={(e) => ustawT(e.target.value)}
-          onBlur={zatwierdz} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), zatwierdz())} />
-        <Popover open={otwarty} onOpenChange={(v) => { ustawOtwarty(v); if (v) ustawWidok({ r: (iso ? new Date(iso) : dzis).getFullYear(), m: (iso ? new Date(iso) : dzis).getMonth() }) }}>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="mr-1" aria-label="Kalendarz"><CalendarIcon /></Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-72">
-            <div className="flex items-center gap-1">
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Poprzedni miesiąc" onClick={() => przesunM(-1)}><ChevronLeftIcon /></Button>
-              <select aria-label="Miesiąc" className="h-8 min-w-0 flex-1 rounded-md border bg-background px-1 text-sm" value={widok.m} onChange={(e) => ustawWidok((w) => ({ ...w, m: Number(e.target.value) }))}>
-                {MIESIACE.map((x, i) => <option key={x} value={i}>{x}</option>)}
-              </select>
-              <select aria-label="Rok" className="h-8 rounded-md border bg-background px-1 text-sm" value={widok.r} onChange={(e) => ustawWidok((w) => ({ ...w, r: Number(e.target.value) }))}>
-                {[String(ROK + 1), ...LATA].map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Następny miesiąc" onClick={() => przesunM(1)}><ChevronRightIcon /></Button>
-            </div>
-            <div className="grid grid-cols-7 text-center text-sm">
-              {["pn", "wt", "śr", "cz", "pt", "so", "nd"].map((x) => <span key={x} className="py-1 text-xs text-muted-foreground">{x}</span>)}
-              {Array.from({ length: pierwszy }, (_, i) => <span key={"p" + i} />)}
-              {Array.from({ length: dni }, (_, i) => i + 1).map((d) => (
-                <button key={d} type="button" onClick={() => wybierz(d)}
-                  className={cn("h-8 rounded-md hover:bg-muted", widok.r === dzis.getFullYear() && widok.m === dzis.getMonth() && d === dzis.getDate() && "font-semibold underline")}>{d}</button>
-              ))}
-            </div>
-            <div className="flex justify-between">
-              <Button type="button" variant="ghost" size="sm" onClick={() => { ustawWidok({ r: dzis.getFullYear(), m: dzis.getMonth() }); setTimeout(() => wybierz(dzis.getDate())) }}>Dziś</Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => { ustaw(null); ustawT(""); ustawOtwarty(false) }}>Wyczyść</Button>
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
-      {blad && <span className="text-xs text-destructive">Wpisz datę jako dzień.miesiąc, np. 08.11 albo 08.11.2026</span>}
-    </>
-  )
-}
-
-// Pole z listą do wyboru i wyszukiwaniem (marka, model). Można też wpisać coś spoza listy.
-function PoleZListy({ id, wartosc, ustaw, opcje, disabled }: { id: string; wartosc: string; ustaw: (v: string) => void; opcje: string[]; disabled?: boolean }) {
-  const [otwarta, ustawOtwarta] = React.useState(false)
-  const [szukam, ustawSzukam] = React.useState(false)
-  const [akt, ustawAkt] = React.useState(0)
-  const q = wartosc.trim().toLowerCase()
-  const wyniki = szukam && q ? opcje.filter((o) => o.toLowerCase().includes(q)) : opcje
-  const wybierz = (o: string) => { ustaw(o); ustawOtwarta(false) }
-  return (
-    <div className="relative">
-      <Input id={id} autoComplete="off" disabled={disabled} value={wartosc}
-        onFocus={() => { ustawOtwarta(true); ustawSzukam(false); ustawAkt(0) }}
-        onBlur={() => setTimeout(() => ustawOtwarta(false), 120)}
-        onChange={(e) => { ustaw(e.target.value); ustawOtwarta(true); ustawSzukam(true); ustawAkt(0) }}
-        onKeyDown={(e) => {
-          if (!otwarta) return
-          if (e.key === "ArrowDown") { e.preventDefault(); ustawAkt((a) => Math.min(a + 1, wyniki.length - 1)) }
-          else if (e.key === "ArrowUp") { e.preventDefault(); ustawAkt((a) => Math.max(a - 1, 0)) }
-          else if (e.key === "Enter" && wyniki[akt]) { e.preventDefault(); wybierz(wyniki[akt]) }
-          else if (e.key === "Escape") ustawOtwarta(false)
-        }} />
-      {otwarta && !disabled && (
-        <div className="absolute top-full right-0 left-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-md border bg-popover p-1 shadow-md">
-          {wyniki.length ? wyniki.map((o, i) => (
-            <button key={o} type="button" onMouseDown={(e) => { e.preventDefault(); wybierz(o) }}
-              className={cn("block w-full rounded-sm px-2 py-1.5 text-left text-sm hover:bg-muted", i === akt && "bg-muted")}>{o}</button>
-          )) : <p className="px-2 py-1.5 text-sm text-muted-foreground">Brak na liście. Zostanie tak, jak wpisałeś.</p>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Podpowiedz({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-md bg-muted px-3 py-2 text-sm">{children}</div>
-}
-
 // ---------- Okno ----------
 
-export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, adresy, wgrywanie, wgrajDo, zatrzymaj, zmienZdjecia, zapisane, usuniete }: {
+export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdjecia, adresy, wgrywanie, wgrajDo, zatrzymaj, zmienZdjecia, zapisane, usuniete }: {
   auto: MojeAuto | null // null = nowe auto
   otwarte: boolean
   zamknij: () => void
   dane: Dane
   kurs: number
+  waluta: Wal // waluta listy: w niej są duże kwoty w Podsumowaniu
   zdjecia: Zdjecie[] // zdjęcia tego auta
   adresy: Record<string, string>
   wgrywanie: Wgrywanie | null
@@ -252,7 +102,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
   usuniete: (id: string) => void
 }) {
   const [f, ustawF] = React.useState<Formularz>(() => zAuta(auto))
-  const [krok, ustawKrok] = React.useState(0)
+  const [zakladka, ustawZakladke] = React.useState(auto ? "podsumowanie" : "dane")
   const [zmienione, ustawZmienione] = React.useState(false)
   const [czekam, ustawCzekam] = React.useState(false)
   const [pytanie, ustawPytanie] = React.useState<"zamknij" | "usun" | null>(null)
@@ -325,30 +175,29 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
   const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
   const przeliczone = f.transport !== null && f.walutaTransportu !== f.waluta // transport w innej walucie niż zakup
-  const dalej = () => { ustawKrok((k) => Math.min(2, k + 1)); document.getElementById("okno-mojego-auta")?.scrollTo(0, 0) }
-  const wstecz = () => { ustawKrok((k) => Math.max(0, k - 1)); document.getElementById("okno-mojego-auta")?.scrollTo(0, 0) }
+  const krok = KROKI.findIndex(([k]) => k === zakladka)
 
-  // ---- Krok 1: Dane ----
-  const krok1 = (
+  // ---- Dane ----
+  const daneAuta = (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
         <Pole id="ma-skad" etykieta="Skąd auto" className="sm:col-span-2">
-          <Wybor value={f.zrodlo === "dania" ? "inne" : f.zrodlo} onChange={(v) => zmien({ zrodlo: (v || "inne") as Formularz["zrodlo"] })} puste="wybierz" opcje={ZRODLA.map(([a, b]) => [a, b])} />
+          <Wybor id="ma-skad" value={f.zrodlo === "dania" ? "inne" : f.zrodlo} onChange={(v) => zmien({ zrodlo: (v || "inne") as Formularz["zrodlo"] })} puste="wybierz" opcje={ZRODLA.map(([a, b]) => [a, b])} />
         </Pole>
         {f.zrodlo === "auto1" && (
           <Pole id="ma-numer" etykieta="Numer Auto1" className="sm:col-span-2">
             <Input id="ma-numer" autoComplete="off" spellCheck={false} className="uppercase" value={f.zrodlo_id} onChange={(e) => wpiszNumer(e.target.value)} />
             {zSkanu ? (
-              <Podpowiedz>Auto z nocnego skanu: {zSkanu.title}. Dane niżej są wypełnione, możesz je poprawić.</Podpowiedz>
+              <Alert><AlertDescription>Auto z nocnego skanu: {zSkanu.title}. Dane niżej są wypełnione, możesz je poprawić.</AlertDescription></Alert>
             ) : f.zrodlo_id.trim().length >= 7 ? (
-              <Podpowiedz>Tego numeru nie ma w ostatnim nocnym skanie. Dane wpisz albo wybierz niżej.</Podpowiedz>
+              <Alert><AlertDescription>Tego numeru nie ma w ostatnim nocnym skanie. Dane wpisz albo wybierz niżej.</AlertDescription></Alert>
             ) : null}
           </Pole>
         )}
         <Pole id="ma-vin" etykieta="VIN" className="sm:col-span-2">
           <Input id="ma-vin" autoComplete="off" spellCheck={false} className="tracking-wide uppercase" value={f.vin} onChange={(e) => wpiszVin(e.target.value)} />
           {vin && (
-            <Podpowiedz>
+            <Alert><AlertDescription>
               {!vin.marka ? "Nie rozpoznano tego VIN. Wybierz markę i model z listy." : (
                 <>
                   Z numeru VIN: {[vin.marka, vin.model, vin.rok && `rocznik ${vin.rok}`].filter(Boolean).join(", ")}.{" "}
@@ -359,7 +208,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
                   ) : [!vin.model && "model", !vin.rok && "rocznik"].filter(Boolean).length ? `${[!vin.model && "Model", !vin.rok && (vin.model ? "Rocznik" : "rocznik")].filter(Boolean).join(" i ")} wybierz z listy.` : ""}
                 </>
               )}
-            </Podpowiedz>
+            </AlertDescription></Alert>
           )}
           {linkiSprawdzenia(czystyVin(f.vin), f.zrodlo === "dania").length > 0 && (
             <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-sm text-muted-foreground">
@@ -377,27 +226,27 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
           <PoleZListy id="ma-model" wartosc={f.model} opcje={MARKI[f.marka] ?? []} disabled={!f.marka} ustaw={(v) => zmien({ model: v })} />
         </Pole>
         <Pole id="ma-rok" etykieta="Rocznik">
-          <Wybor value={f.rok} onChange={(v) => zmien({ rok: v })} puste="wybierz" opcje={LATA.map((r) => [r, r])} />
+          <Wybor id="ma-rok" value={f.rok} onChange={(v) => zmien({ rok: v })} puste="wybierz" opcje={LATA.map((r) => [r, r])} />
         </Pole>
-        <Pole etykieta="Pierwsza rejestracja">
+        <Pole id="ma-rej" etykieta="Pierwsza rejestracja">
           <div className="grid grid-cols-2 gap-2">
-            <Wybor value={f.rej_miesiac} onChange={(v) => zmien({ rej_miesiac: v })} puste="miesiąc" opcje={MIESIACE.map((m, i) => [String(i + 1), `${i + 1}. ${m}`])} />
+            <Wybor id="ma-rej" value={f.rej_miesiac} onChange={(v) => zmien({ rej_miesiac: v })} puste="miesiąc" opcje={MIESIACE.map((m, i) => [String(i + 1), `${i + 1}. ${m}`])} />
             <Wybor value={f.rej_rok} onChange={(v) => zmien({ rej_rok: v })} puste="rok" opcje={LATA.map((r) => [r, r])} />
           </div>
         </Pole>
-        <Pole etykieta="Paliwo"><Wybor value={f.paliwo} onChange={(v) => zmien({ paliwo: v })} puste="wybierz" opcje={PALIWA.map((x) => [x, x])} /></Pole>
-        <Pole etykieta="Skrzynia"><Wybor value={f.skrzynia} onChange={(v) => zmien({ skrzynia: v })} puste="wybierz" opcje={SKRZYNIE.map((x) => [x, x])} /></Pole>
+        <Pole id="ma-paliwo" etykieta="Paliwo"><Wybor id="ma-paliwo" value={f.paliwo} onChange={(v) => zmien({ paliwo: v })} puste="wybierz" opcje={PALIWA.map((x) => [x, x])} /></Pole>
+        <Pole id="ma-skrzynia" etykieta="Skrzynia"><Wybor id="ma-skrzynia" value={f.skrzynia} onChange={(v) => zmien({ skrzynia: v })} puste="wybierz" opcje={SKRZYNIE.map((x) => [x, x])} /></Pole>
         <Pole id="ma-moc" etykieta="Moc"><PoleLiczby id="ma-moc" wartosc={f.moc} ustaw={(v) => zmien({ moc: v })} jednostka="KM" maks={4} /></Pole>
         <Pole id="ma-km" etykieta="Przebieg"><PoleLiczby id="ma-km" wartosc={f.przebieg} ustaw={(v) => zmien({ przebieg: v })} jednostka="km" maks={7} /></Pole>
-        <Pole etykieta="Liczba właścicieli"><Wybor value={f.wlasciciele} onChange={(v) => zmien({ wlasciciele: v })} puste="wybierz" opcje={["1", "2", "3", "4", "5+"].map((x) => [x, x])} /></Pole>
-        <Pole etykieta="Status"><Wybor value={f.status} onChange={(v) => zmien({ status: (v || "kupione") as Status })} puste="wybierz" opcje={STATUSY.map(([a, b]) => [a, b])} /></Pole>
-        <Pole id="ma-zakup-data" etykieta="Data zakupu"><PoleDaty id="ma-zakup-data" iso={f.zakup_data} ustaw={(v) => zmien({ zakup_data: v })} /></Pole>
-        <Pole id="ma-przyjazd" etykieta="Przyjazd auta"><PoleDaty id="ma-przyjazd" iso={f.przyjazd_data} ustaw={(v) => zmien({ przyjazd_data: v })} /></Pole>
-        <Pole id="ma-wystawienie-data" etykieta="Data wystawienia"><PoleDaty id="ma-wystawienie-data" iso={f.wystawienie_data} ustaw={(v) => zmien({ wystawienie_data: v })} /></Pole>
+        <Pole id="ma-wlasciciele" etykieta="Liczba właścicieli"><Wybor id="ma-wlasciciele" value={f.wlasciciele} onChange={(v) => zmien({ wlasciciele: v })} puste="wybierz" opcje={["1", "2", "3", "4", "5+"].map((x) => [x, x])} /></Pole>
+        <Pole id="ma-status" etykieta="Status"><Wybor id="ma-status" value={f.status} onChange={(v) => zmien({ status: (v || "kupione") as Status })} puste="wybierz" opcje={STATUSY.map(([a, b]) => [a, b])} /></Pole>
+        <Pole id="ma-zakup-data" etykieta="Data zakupu"><PoleDaty id="ma-zakup-data" wartosc={f.zakup_data} ustaw={(v) => zmien({ zakup_data: v })} /></Pole>
+        <Pole id="ma-przyjazd" etykieta="Przyjazd auta"><PoleDaty id="ma-przyjazd" wartosc={f.przyjazd_data} ustaw={(v) => zmien({ przyjazd_data: v })} /></Pole>
+        <Pole id="ma-wystawienie-data" etykieta="Data wystawienia"><PoleDaty id="ma-wystawienie-data" wartosc={f.wystawienie_data} ustaw={(v) => zmien({ wystawienie_data: v })} /></Pole>
       </div>
 
       <section className="flex flex-col gap-4">
-        <h3 className="font-semibold">Ceny</h3>
+        <h3 className="font-medium">Ceny</h3>
         <div className="grid gap-4 sm:grid-cols-2">
           <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustawWalute={(w) => zmien(f.transport === null ? { waluta: w, walutaTransportu: w } : { waluta: w })} ustaw={(v) => zmien({ zakup: v })} /></Pole>
           <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.walutaTransportu} ustawWalute={(w) => zmien({ walutaTransportu: w })} ustaw={(v) => zmien({ transport: v })} /></Pole>
@@ -411,14 +260,11 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
           {f.status === "sprzedane" && (
             <>
               <Pole id="ma-sprzedaz" etykieta="Cena sprzedaży"><PoleKwoty id="ma-sprzedaz" wartosc={f.sprzedaz} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ sprzedaz: v })} /></Pole>
-              <Pole id="ma-sprzedaz-data" etykieta="Data sprzedaży"><PoleDaty id="ma-sprzedaz-data" iso={f.sprzedaz_data} ustaw={(v) => zmien({ sprzedaz_data: v })} /></Pole>
+              <Pole id="ma-sprzedaz-data" etykieta="Data sprzedaży"><PoleDaty id="ma-sprzedaz-data" wartosc={f.sprzedaz_data} ustaw={(v) => zmien({ sprzedaz_data: v })} /></Pole>
             </>
           )}
           <Pole id="ma-ogloszenie" etykieta="Link do ogłoszenia" className="sm:col-span-2">
-            <div className="flex gap-2">
-              <Input id="ma-ogloszenie" type="url" autoComplete="off" value={f.ogloszenie} onChange={(e) => zmien({ ogloszenie: e.target.value })} />
-              {/^https?:\/\//.test(f.ogloszenie.trim()) && <Button asChild variant="outline" size="icon" aria-label="Otwórz ogłoszenie"><a href={f.ogloszenie.trim()} target="_blank" rel="noopener"><ExternalLinkIcon /></a></Button>}
-            </div>
+            <Input id="ma-ogloszenie" type="url" autoComplete="off" value={f.ogloszenie} onChange={(e) => zmien({ ogloszenie: e.target.value })} />
           </Pole>
         </div>
       </section>
@@ -428,24 +274,28 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
   return (
     <>
       <Dialog open={otwarte} onOpenChange={(v) => { if (!v) { if (zmienione) ustawPytanie("zamknij"); else zamknij() } }}>
-        <DialogContent id="okno-mojego-auta" className="flex max-h-[92svh] flex-col gap-0 overflow-y-auto p-0 sm:max-w-2xl">
-          <DialogHeader className="gap-4 px-4 pt-4 sm:px-6 sm:pt-5">
-            <DialogTitle className="pr-8">{tytul}</DialogTitle>
-            <DialogDescription className="sr-only">Dane auta w trzech krokach: dane i ceny, stan, zdjęcia.</DialogDescription>
-            <nav className="grid grid-cols-3 gap-2">
-              {KROKI.map(([t, o], i) => (
-                <button key={t} type="button" onClick={() => ustawKrok(i)} aria-current={i === krok ? "step" : undefined}
-                  className={cn("border-b-2 pb-2 text-left text-xs text-muted-foreground", i === krok ? "border-primary text-foreground" : "border-border")}>
-                  <span className="block text-sm font-medium">{i + 1}. {t}</span>{o}
-                </button>
-              ))}
-            </nav>
-          </DialogHeader>
+        <DialogContent id="okno-mojego-auta" className="flex h-[min(46rem,92svh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+          onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>
+          <Tabs value={zakladka} onValueChange={ustawZakladke} className="min-h-0 flex-1 gap-0">
+            <DialogHeader className="gap-3 border-b p-4">
+              <DialogTitle className="flex items-center gap-2 pr-8">{tytul}{auto && <Badge variant={f.status === "sprzedane" ? "secondary" : "outline"}>{NAZWA_STATUSU[f.status]}</Badge>}</DialogTitle>
+              <DialogDescription className="sr-only">{auto ? "Podsumowanie auta i zakładki do poprawiania danych, stanu i zdjęć." : "Dodawanie auta w trzech krokach: dane i ceny, stan, zdjęcia."}</DialogDescription>
+              <TabsList className="w-full">
+                {auto && <TabsTrigger value="podsumowanie">Podsumowanie</TabsTrigger>}
+                {KROKI.map(([k, t], i) => <TabsTrigger key={k} value={k}>{auto ? t : `${i + 1}. ${t}`}</TabsTrigger>)}
+              </TabsList>
+            </DialogHeader>
 
-          <div className="px-4 py-5 sm:px-6">
-            {krok === 0 && krok1}
-            {krok === 1 && <Stan f={f} kurs={kurs} zmien={zmien} zdjecia={zdjecia} adresy={adresy} dodajZdjecie={async (p) => (await wgrajDo(await autoDoZdjec(), "inne", [p]))[0]} />}
-            {krok === 2 && (
+            {auto && (
+              <TabsContent value="podsumowanie" className="min-h-0 overflow-y-auto p-4">
+                <Podsumowanie a={{ ...auto, ...doBazy(f, auto) }} kurs={kurs} waluta={waluta} zdjecia={zdjecia} adresy={adresy} />
+              </TabsContent>
+            )}
+            <TabsContent value="dane" className="min-h-0 overflow-y-auto p-4">{daneAuta}</TabsContent>
+            <TabsContent value="stan" className="min-h-0 overflow-y-auto p-4">
+              <Stan f={f} kurs={kurs} zmien={zmien} zdjecia={zdjecia} adresy={adresy} dodajZdjecie={async (p) => (await wgrajDo(await autoDoZdjec(), "inne", [p]))[0]} />
+            </TabsContent>
+            <TabsContent value="zdjecia" data-przewijane className="min-h-0 overflow-y-auto p-4">
               <Zdjecia nazwa={tytul} zdjecia={zdjecia} adresy={adresy} wgrywanie={wgrywanie} zatrzymaj={zatrzymaj} zmienZdjecia={zmienZdjecia}
                 wgraj={async (r, pliki) => {
                   try {
@@ -454,90 +304,153 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
                     toast.error("Nie udało się zapisać auta przed wgraniem zdjęć.")
                   }
                 }} />
-            )}
-          </div>
+            </TabsContent>
+          </Tabs>
 
-          <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background px-4 py-3 sm:px-6">
-            <Button variant="outline" disabled={krok === 0} onClick={wstecz}>Wstecz</Button>
-            {wBazie && (
-              <Button variant="ghost" size="icon" aria-label="Usuń auto" onClick={() => ustawPytanie("usun")}><Trash2Icon /></Button>
-            )}
+          <DialogFooter className="mx-0 mb-0 flex-row items-center">
+            {wBazie && <Button variant="ghost" onClick={() => ustawPytanie("usun")}><Trash2Icon />Usuń</Button>}
             <span className="flex-1" />
-            <Button variant="outline" disabled={czekam} onClick={zapisz}>{czekam ? "Zapisuję…" : "Zapisz"}</Button>
-            {krok < 2 && <Button onClick={dalej}>Dalej</Button>}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={pytanie !== null} onOpenChange={(v) => !v && ustawPytanie(null)}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{pytanie === "usun" ? `Usunąć ${tytul}?` : "Zapisać zmiany?"}</DialogTitle>
-            <DialogDescription>{pytanie === "usun" ? "Auto i wszystkie jego zdjęcia znikną na zawsze." : "W tym aucie są niezapisane zmiany."}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            {pytanie === "usun" ? (
-              <>
-                <Button variant="outline" onClick={() => ustawPytanie(null)}>Anuluj</Button>
-                <Button variant="destructive" onClick={async () => {
-                  try {
-                    await usunAuto(id.current!, zdjecia)
-                    ustawPytanie(null)
-                    usuniete(id.current!)
-                    toast.success("Usunięto.")
-                  } catch {
-                    toast.error("Nie udało się usunąć.")
-                  }
-                }}>Usuń</Button>
-              </>
+            {auto ? (
+              zmienione ? <Button disabled={czekam} onClick={zapisz}>{czekam ? "Zapisuję…" : "Zapisz"}</Button> : <Button variant="outline" onClick={zamknij}>Zamknij</Button>
             ) : (
               <>
-                <Button variant="outline" onClick={() => { ustawPytanie(null); zamknij() }}>Nie zapisuj</Button>
-                <Button onClick={() => { ustawPytanie(null); zapisz() }}>Zapisz</Button>
+                {krok > 0 && <Button variant="outline" onClick={() => ustawZakladke(KROKI[krok - 1][0])}>Wstecz</Button>}
+                <Button variant={krok < 2 ? "outline" : "default"} disabled={czekam} onClick={zapisz}>{czekam ? "Zapisuję…" : "Zapisz"}</Button>
+                {krok < 2 && <Button onClick={() => ustawZakladke(KROKI[krok + 1][0])}>Dalej</Button>}
               </>
             )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
+      <AlertDialog open={pytanie !== null} onOpenChange={(v) => !v && ustawPytanie(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{pytanie === "usun" ? `Usunąć ${tytul}?` : "Zapisać zmiany?"}</AlertDialogTitle>
+            <AlertDialogDescription>{pytanie === "usun" ? "Auto i wszystkie jego zdjęcia znikną na zawsze." : "W tym aucie są niezapisane zmiany."}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {pytanie === "usun" ? (
+              <>
+                <AlertDialogCancel>Anuluj</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={async () => {
+                  try {
+                    await usunAuto(id.current!, zdjecia)
+                    usuniete(id.current!)
+                    toast.success("Usunięto.")
+                  } catch {
+                    toast.error("Nie udało się usunąć.")
+                  }
+                }}>Usuń</AlertDialogAction>
+              </>
+            ) : (
+              <>
+                <AlertDialogCancel>Wróć</AlertDialogCancel>
+                <AlertDialogAction variant="outline" onClick={zamknij}>Nie zapisuj</AlertDialogAction>
+                <AlertDialogAction onClick={zapisz}>Zapisz</AlertDialogAction>
+              </>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <OknoAuta auto={oferty} waluta={f.walutaSprzedazy === "EUR" ? "eur" : "pln"} kurs={kurs} zamknij={() => ustawOferty(null)} widziany={() => {}} bezZakupu />
     </>
   )
 }
 
-// Porównanie z rynkiem (w walucie sprzedaży): dla auta z nocnego skanu Auto1 średnia 1–5 najtańszych ofert; dla każdego auta link do Otomoto.
-function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz | undefined; kurs: number; pokaz: (r: Wiersz) => void }) {
-  if (!f.marka || !f.model) return <p className="rounded-md border px-3 py-2.5 text-sm text-muted-foreground">Porównanie z rynkiem pojawi się, gdy wybierzesz markę i model.</p>
-  const rok = Number(f.rok) || null
-  const km = Number(f.przebieg) || null
-  const srednia = zSkanu ? (f.walutaSprzedazy === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? (zSkanu.o_eur === null ? null : zSkanu.o_eur * kurs)) : null
+// ---- Podsumowanie: tylko do czytania ----
+const druga = (w: Wal): Wal => (w === "EUR" ? "PLN" : "EUR")
+const pelne = (n: number | null, w: Wal) => pieniadze(n, w === "EUR" ? "eur" : "pln")
+const zPlusem = (n: number | null, w: Wal) => (n !== null && n > 0 ? "+" : "") + pelne(n, w)
+
+function Podsumowanie({ a, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; kurs: number; waluta: Wal; zdjecia: Zdjecie[]; adresy: Record<string, string> }) {
+  const r = rachunek(a, kurs, waluta)
+  const r2 = rachunek(a, kurs, druga(waluta))
+  const dni = dniOd(a.przyjazd_data, a.sprzedaz_data)
+  const obrazy = RODZAJE.flatMap(([rodzaj]) => zdjecia.filter((z) => z.rodzaj === rodzaj && !czyPdf(z) && adresy[z.sciezka]).sort(poKolei))
+  const naprawy = sumaSzkod(a.szkody, a.zakup_waluta, a.zakup_waluta, kurs)
+  const zrodlo = a.zrodlo === "dania" ? "Dania" : ZRODLA.find(([z]) => z === a.zrodlo)?.[1] ?? "—"
+  const link = a.ogloszenie && /^https?:\/\//.test(a.ogloszenie) ? a.ogloszenie : null
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2.5">
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-sm font-medium">Rynek</span>
-        {srednia !== null ? (
-          <>
-            <span className="font-semibold tabular-nums">Średnia {zSkanu!.compared ?? ""} najtańszych: {kw(Math.round(srednia), f.walutaSprzedazy)}</span>
-            <span className="text-xs text-muted-foreground">z nocnego skanu, rocznik ±2, przebieg do +40.000 km</span>
-          </>
-        ) : (
-          <span className="text-xs text-muted-foreground">{zSkanu ? "Nocny skan nie znalazł ofert do porównania." : "Średnia z nocnego skanu jest tylko dla aut z Auto1 (po numerze)."}</span>
-        )}
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Liczba tytul={r.zakonczone ? "Sprzedane za" : "Cena"} glowna={pelne(r.cena, waluta)} mala={pelne(r2.cena, druga(waluta))} />
+        <Liczba tytul="Zakup + koszty" glowna={pelne(r.razem, waluta)} mala={pelne(r2.razem, druga(waluta))} />
+        <Liczba tytul="Zysk" glowna={zPlusem(r.zysk, waluta)} mala={zPlusem(r2.zysk, druga(waluta))} className={!r.zysk ? "" : r.zysk > 0 ? "text-success" : "text-destructive"} />
+        <Liczba tytul="Na placu" glowna={dni === null ? "—" : `${dni} ${dni === 1 ? "dzień" : "dni"}`} mala={a.przyjazd_data ? `od ${dataLabel(a.przyjazd_data)}` : "brak daty przyjazdu"} />
       </div>
-      <div className="flex gap-2">
-        {zSkanu && <Button type="button" variant="outline" size="sm" onClick={() => pokaz(zSkanu)}>Pokaż oferty</Button>}
-        <Button asChild variant="outline" size="sm"><a href={linkOtomoto(f.marka, f.model, rok, km)} target="_blank" rel="noopener">Otomoto<ExternalLinkIcon /></a></Button>
+      {obrazy.length > 0 ? (
+        <Carousel className="mx-10" opts={{ loop: true }}>
+          <CarouselContent>
+            {obrazy.map((z, i) => (
+              <CarouselItem key={z.id}><img src={adresy[z.sciezka]} alt={`${a.nazwa}, zdjęcie ${i + 1}`} loading="lazy" className="mx-auto max-h-[38svh] rounded-lg object-contain" /></CarouselItem>
+            ))}
+          </CarouselContent>
+          <CarouselPrevious type="button" />
+          <CarouselNext type="button" />
+        </Carousel>
+      ) : (
+        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CarIcon /></EmptyMedia><EmptyDescription>Brak zdjęć</EmptyDescription></EmptyHeader></Empty>
+      )}
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+        <Lista tytul="Auto" wiersze={[
+          ["Rocznik", a.rok ?? "—"], ["Pierwsza rejestracja", a.rej_rok ? [a.rej_miesiac && String(a.rej_miesiac).padStart(2, "0"), a.rej_rok].filter(Boolean).join(".") : "—"],
+          ["Przebieg", a.przebieg_km === null ? "—" : `${a.przebieg_km.toLocaleString("de-DE")} km`], ["Paliwo", a.paliwo ?? "—"], ["Skrzynia", a.skrzynia ?? "—"],
+          ["Moc", a.moc_km === null ? "—" : `${a.moc_km} KM`], ["Właściciele", a.wlasciciele ?? "—"], ["VIN", a.vin ?? "—"],
+        ]} />
+        <Lista tytul="Zakup i sprzedaż" wiersze={[
+          ["Skąd", [zrodlo, a.zrodlo_id].filter(Boolean).join(" ")], ["Data zakupu", dataLabel(a.zakup_data)], ["Przyjazd", dataLabel(a.przyjazd_data)], ["Wystawione", dataLabel(a.wystawienie_data)],
+          ...(a.status === "sprzedane" ? [["Data sprzedaży", dataLabel(a.sprzedaz_data)] as [string, string]] : []),
+          ["Cena zakupu", kw(a.zakup_kwota, a.zakup_waluta)], ["Transport", kw(a.transport_kwota, a.transport_waluta ?? a.zakup_waluta)],
+          ["Naprawy", a.szkody.length ? kw(Math.round(naprawy * 100) / 100, a.zakup_waluta) : "—"],
+        ]} />
       </div>
+      {(a.lakier || a.notatka) && (
+        <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
+          {([["Lakier", a.lakier], ["Notatki", a.notatka]] as const).map(([t, v]) => v && (
+            <div key={t} className="flex flex-col gap-1"><h3 className="font-medium">{t}</h3><p className="break-words whitespace-pre-wrap text-muted-foreground">{v}</p></div>
+          ))}
+        </div>
+      )}
+      {(link || (a.marka && a.model)) && (
+        <div className="flex flex-wrap gap-2">
+          {link && <Button asChild variant="outline" size="sm" className="flex-1"><a href={link} target="_blank" rel="noopener">Moje ogłoszenie<ExternalLinkIcon /></a></Button>}
+          {a.marka && a.model && <Button asChild variant="outline" size="sm" className="flex-1"><a href={linkOtomoto(a.marka, a.model, a.rok, a.przebieg_km)} target="_blank" rel="noopener">Podobne na Otomoto<ExternalLinkIcon /></a></Button>}
+        </div>
+      )}
     </div>
   )
 }
 
-// ---- Krok 2: Stan ----
+// Porównanie z rynkiem (w walucie sprzedaży): dla auta z nocnego skanu Auto1 średnia 1–5 najtańszych ofert; dla każdego auta link do Otomoto.
+function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz | undefined; kurs: number; pokaz: (r: Wiersz) => void }) {
+  if (!f.marka || !f.model) return <Item variant="outline"><ItemContent><ItemDescription>Porównanie z rynkiem pojawi się, gdy wybierzesz markę i model.</ItemDescription></ItemContent></Item>
+  const rok = Number(f.rok) || null
+  const km = Number(f.przebieg) || null
+  const srednia = zSkanu ? (f.walutaSprzedazy === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? (zSkanu.o_eur === null ? null : zSkanu.o_eur * kurs)) : null
+  return (
+    <Item variant="outline">
+      <ItemContent>
+        <ItemTitle>{srednia !== null ? `Średnia ${zSkanu!.compared ?? ""} najtańszych: ${kw(Math.round(srednia), f.walutaSprzedazy)}` : "Rynek"}</ItemTitle>
+        <ItemDescription>
+          {srednia !== null ? "Z nocnego skanu, rocznik ±2, przebieg do +40.000 km." : zSkanu ? "Nocny skan nie znalazł ofert do porównania." : "Średnia z nocnego skanu jest tylko dla aut z Auto1 (po numerze)."}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        {zSkanu && <Button variant="outline" size="sm" onClick={() => pokaz(zSkanu)}>Pokaż oferty</Button>}
+        <Button asChild variant="outline" size="sm"><a href={linkOtomoto(f.marka, f.model, rok, km)} target="_blank" rel="noopener">Otomoto<ExternalLinkIcon /></a></Button>
+      </ItemActions>
+    </Item>
+  )
+}
+
+// ---- Stan ----
 function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
   f: Formularz; kurs: number; zmien: (z: Partial<Formularz>) => void; zdjecia: Zdjecie[]; adresy: Record<string, string>; dodajZdjecie: (p: File) => Promise<Zdjecie | undefined>
 }) {
   const [opis, ustawOpis] = React.useState("")
-  const [kwota, ustawKwote] = React.useState("")
+  const [kwota, ustawKwote] = React.useState<number | null>(null)
   const [waluta, ustawWalute] = React.useState<Wal>(f.szkody.at(-1)?.waluta ?? f.waluta) // jak przy ostatniej szkodzie
   const [zdjecie, ustawZdjecie] = React.useState<string | null>(null)
   const [wybor, ustawWybor] = React.useState(false)
@@ -546,8 +459,8 @@ function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
   const opisRef = React.useRef<HTMLInputElement>(null)
   const dodaj = () => {
     if (!opis.trim()) return opisRef.current?.focus()
-    zmien({ szkody: [...f.szkody, { opis: opis.trim(), kwota: kwotaLiczba(kwota), waluta, zdjecie }] })
-    ustawOpis(""); ustawKwote(""); ustawZdjecie(null)
+    zmien({ szkody: [...f.szkody, { opis: opis.trim(), kwota, waluta, zdjecie }] })
+    ustawOpis(""); ustawKwote(null); ustawZdjecie(null)
     opisRef.current?.focus()
   }
   const waluty = new Set(f.szkody.filter((x) => x.kwota).map((x) => x.waluta ?? f.waluta))
@@ -559,42 +472,39 @@ function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
-        <h3 className="font-semibold">Szkody</h3>
+        <h3 className="font-medium">Szkody</h3>
         {f.szkody.length > 0 && (
-          <div className="divide-y rounded-md border">
+          <ItemGroup className="gap-2">
             {f.szkody.map((x, i) => (
-              <div key={i} className="flex items-center gap-3 px-3 py-2 text-sm">
-                {zdj(x.zdjecie) && adresy[zdj(x.zdjecie)!.sciezka] && <img src={adresy[zdj(x.zdjecie)!.sciezka]} alt="" className="h-9 w-12 shrink-0 rounded object-cover" />}
-                <span className="min-w-0 flex-1 break-words">{x.opis}</span>
-                <span className="shrink-0 tabular-nums">{x.kwota === null ? "" : kw(x.kwota, x.waluta ?? f.waluta)}</span>
-                <Button variant="ghost" size="icon-sm" aria-label="Usuń szkodę" onClick={() => zmien({ szkody: f.szkody.filter((_, j) => j !== i) })}><XIcon /></Button>
-              </div>
+              <Item key={i} role="listitem" variant="outline" size="xs" className="flex-nowrap">
+                {zdj(x.zdjecie) && adresy[zdj(x.zdjecie)!.sciezka] && <ItemMedia variant="image"><img src={adresy[zdj(x.zdjecie)!.sciezka]} alt="" /></ItemMedia>}
+                <ItemContent className="min-w-0"><span className="break-words">{x.opis}</span></ItemContent>
+                <ItemActions>
+                  <span className="tabular-nums">{x.kwota === null ? "" : kw(x.kwota, x.waluta ?? f.waluta)}</span>
+                  <Button variant="ghost" size="icon-sm" aria-label="Usuń szkodę" onClick={() => zmien({ szkody: f.szkody.filter((_, j) => j !== i) })}><XIcon /></Button>
+                </ItemActions>
+              </Item>
             ))}
-            {suma > 0 && <div className="flex justify-between bg-muted/50 px-3 py-2 pr-12 text-sm font-semibold"><span>Razem{waluty.size > 1 && <span className="block text-xs font-normal text-muted-foreground">{opisKursu(kurs)}</span>}</span><span className="shrink-0 tabular-nums">{kw(waluty.size > 1 ? Math.round(suma) : suma, walutaSumy)}</span></div>}
-          </div>
+            {suma > 0 && (
+              <Item role="listitem" variant="muted" size="xs">
+                <ItemContent><ItemTitle>Razem</ItemTitle>{waluty.size > 1 && <ItemDescription>{opisKursu(kurs)}</ItemDescription>}</ItemContent>
+                <ItemActions className="pr-9 font-medium tabular-nums max-md:pr-11">{kw(Math.round(suma * 100) / 100, walutaSumy)}</ItemActions>
+              </Item>
+            )}
+          </ItemGroup>
         )}
-        <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2 sm:grid-cols-[1fr_12rem_auto_auto]">
-          <Pole id="ma-szk-opis" etykieta="Opis szkody" className="col-span-3 sm:col-span-1">
-            <Input ref={opisRef} id="ma-szk-opis" autoComplete="off" value={opis} onChange={(e) => ustawOpis(e.target.value)} onKeyDown={enter} />
-          </Pole>
-          <Pole id="ma-szk-kwota" etykieta="Naprawa">
-            <ZJednostka jednostka={<WyborWaluty waluta={waluta} ustaw={ustawWalute} />}>
-              <Input id="ma-szk-kwota" inputMode="decimal" autoComplete="off" className={wJednostce} value={kwota} onChange={(e) => ustawKwote(kwotaTekst(e.target.value))} onKeyDown={enter} />
-            </ZJednostka>
-          </Pole>
-          <Button type="button" variant={zdjecie ? "secondary" : "outline"} size="icon" aria-label="Zdjęcie do szkody" disabled={wgrywam} onClick={() => ustawWybor(true)}><ImageIcon /></Button>
-          <Button type="button" onClick={dodaj}>Dodaj</Button>
+        <div className="grid items-end gap-3 sm:grid-cols-2">
+          <Pole id="ma-szk-opis" etykieta="Opis szkody"><Input ref={opisRef} id="ma-szk-opis" autoComplete="off" value={opis} onChange={(e) => ustawOpis(e.target.value)} onKeyDown={enter} /></Pole>
+          <Pole id="ma-szk-kwota" etykieta="Naprawa"><PoleKwoty id="ma-szk-kwota" wartosc={kwota} ustaw={ustawKwote} waluta={waluta} ustawWalute={ustawWalute} enter={dodaj} /></Pole>
+          <Button variant={zdjecie ? "secondary" : "outline"} disabled={wgrywam} onClick={() => ustawWybor(true)}><ImageIcon />{wgrywam ? "Wgrywam…" : zdjecie ? "Zdjęcie wybrane" : "Zdjęcie szkody"}</Button>
+          <Button onClick={dodaj}>Dodaj szkodę</Button>
         </div>
       </section>
-      <section className="flex flex-col gap-2">
-        <Label htmlFor="ma-lakier" className="text-base font-semibold">Lakier</Label>
+      <Pole id="ma-lakier" etykieta="Lakier">
         <Textarea id="ma-lakier" value={f.lakier} onChange={(e) => zmien({ lakier: e.target.value })} />
-        <span className="text-sm text-muted-foreground">Np. drzwi lewe 250 µm, błotnik 180 µm.</span>
-      </section>
-      <section className="flex flex-col gap-2">
-        <Label htmlFor="ma-notatki" className="text-base font-semibold">Notatki</Label>
-        <Textarea id="ma-notatki" value={f.notatka} onChange={(e) => zmien({ notatka: e.target.value })} />
-      </section>
+        <FieldDescription>Np. drzwi lewe 250 µm, błotnik 180 µm.</FieldDescription>
+      </Pole>
+      <Pole id="ma-notatki" etykieta="Notatki"><Textarea id="ma-notatki" value={f.notatka} onChange={(e) => zmien({ notatka: e.target.value })} /></Pole>
 
       <input ref={plik} type="file" accept="image/*" className="hidden" onChange={async (e) => {
         const p = e.target.files?.[0]
@@ -633,7 +543,7 @@ function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
   )
 }
 
-// ---- Krok 3: Zdjęcia ----
+// ---- Zdjęcia ----
 function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, wgraj }: {
   nazwa: string; zdjecia: Zdjecie[]; adresy: Record<string, string>; wgrywanie: Wgrywanie | null; zatrzymaj: () => void
   zmienZdjecia: (zmienione: Zdjecie[], usuniete: string[]) => void; wgraj: (r: Rodzaj, pliki: File[]) => Promise<void>
@@ -682,7 +592,7 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
     if (e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest("button")) return
     poCiagnieciu.current = false
     const kafel = e.currentTarget as HTMLElement
-    const okno = kafel.closest<HTMLElement>("#okno-mojego-auta")
+    const okno = kafel.closest<HTMLElement>("[data-przewijane]")
     const mysz = e.pointerType === "mouse"
     const x0 = e.clientX, y0 = e.clientY
     let x = x0, y = y0
@@ -712,7 +622,7 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
     const przewijaj = () => {
       if (okno) {
         const o = okno.getBoundingClientRect()
-        const skok = y < o.top + 60 ? -10 : y > o.bottom - 110 ? 10 : 0
+        const skok = Math.abs(y - y0) < 10 ? 0 : y < o.top + 40 ? -10 : y > o.bottom - 40 ? 10 : 0
         const przed = okno.scrollTop
         if (skok) okno.scrollTop += skok
         if (okno.scrollTop !== przed) rysuj()
@@ -767,34 +677,36 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div role="tablist" className="grid grid-cols-3 gap-1 rounded-lg border bg-muted p-1">
+    <Tabs value={grupa} onValueChange={(r) => { ustawGrupe(r as Rodzaj); ustawDoUsuniecia(null) }} className="gap-3">
+      <TabsList className="w-full">
         {RODZAJE.map(([r, t]) => (
-          <button key={r} role="tab" type="button" aria-selected={r === grupa} onClick={() => { ustawGrupe(r); ustawDoUsuniecia(null) }} data-grupa={r}
-            className={cn("flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm text-muted-foreground", r === grupa && "bg-background font-medium text-foreground shadow-sm", r === nadGrupa && "ring-2 ring-primary")}>
-            {t}<span className="text-xs tabular-nums text-muted-foreground">{zdjecia.filter((z) => z.rodzaj === r).length}</span>
-          </button>
+          <TabsTrigger key={r} value={r} data-grupa={r} className={cn(r === nadGrupa && "ring-2 ring-primary")}>
+            {t}<Badge variant="secondary">{zdjecia.filter((z) => z.rodzaj === r).length}</Badge>
+          </TabsTrigger>
         ))}
-      </div>
-      <p className="-mt-2 text-sm text-muted-foreground">{{ sprzedawca: "Zdjęcia z aukcji lub od sprzedawcy.", moje: "Twoje zdjęcia, np. do ogłoszenia.", inne: "Wszystko inne." }[grupa]}</p>
+      </TabsList>
+      <TabsContent value={grupa} className="flex flex-col gap-4">
+      <p className="text-muted-foreground">{{ sprzedawca: "Zdjęcia z aukcji lub od sprzedawcy.", moje: "Twoje zdjęcia, np. do ogłoszenia.", inne: "Wszystko inne." }[grupa]}</p>
 
-      <button type="button" onClick={() => plik.current?.click()}
+      <Empty className={cn("flex-none gap-3 border p-4", nad && "border-primary bg-muted/50")}
         onDragOver={(e) => { e.preventDefault(); ustawNad(true) }} onDragLeave={() => ustawNad(false)}
-        onDrop={(e) => { e.preventDefault(); ustawNad(false); wrzuc(e.dataTransfer.files) }}
-        className={cn("rounded-lg border-2 border-dashed px-4 py-6 text-center text-sm text-muted-foreground", nad && "border-primary text-foreground")}>
-        <span className="font-medium text-foreground">Wrzuć zdjęcia: {RODZAJE.find(([r]) => r === grupa)![1].toLowerCase()}</span>
-        <br />przeciągnij tutaj albo kliknij i wybierz, ile chcesz
-      </button>
+        onDrop={(e) => { e.preventDefault(); ustawNad(false); wrzuc(e.dataTransfer.files) }}>
+        <EmptyHeader className="gap-1">
+          <EmptyTitle>Wrzuć zdjęcia: {RODZAJE.find(([r]) => r === grupa)![1].toLowerCase()}</EmptyTitle>
+          <EmptyDescription>Przeciągnij je tutaj albo wybierz, ile chcesz.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent><Button variant="outline" size="sm" onClick={() => plik.current?.click()}><UploadIcon />Wybierz zdjęcia</Button></EmptyContent>
+      </Empty>
       <input ref={plik} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { wrzuc(e.target.files); e.target.value = "" }} />
 
       {wgrywanie && (
-        <div className="flex items-center gap-3 rounded-md border px-3 py-2 text-sm">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <span>Wgrywam {wgrywanie.gotowe}/{wgrywanie.razem}{wgrywanie.bledy ? `, nieudane: ${wgrywanie.bledy}` : ""}</span>
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${(wgrywanie.gotowe / Math.max(wgrywanie.razem, 1)) * 100}%` }} /></div>
-          </div>
-          <Button size="sm" variant="outline" onClick={zatrzymaj}><SquareIcon />Zatrzymaj</Button>
-        </div>
+        <Item variant="outline" size="sm">
+          <ItemContent>
+            <ItemTitle>Wgrywam {wgrywanie.gotowe}/{wgrywanie.razem}{wgrywanie.bledy ? `, nieudane: ${wgrywanie.bledy}` : ""}</ItemTitle>
+            <Progress value={(wgrywanie.gotowe / Math.max(wgrywanie.razem, 1)) * 100} />
+          </ItemContent>
+          <ItemActions><Button size="sm" variant="outline" onClick={zatrzymaj}><SquareIcon />Zatrzymaj</Button></ItemActions>
+        </Item>
       )}
 
       {lista.length > 0 && (
@@ -807,16 +719,15 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
                 className={cn("relative aspect-[4/3] cursor-grab touch-manipulation overflow-hidden rounded-md bg-muted select-none [-webkit-touch-callout:none]", ciagniete === z.id && "opacity-30")}>
                 {czyPdf(z) ? <span className="flex size-full items-center justify-center text-xs">PDF</span>
                   : <img src={adresy[z.sciezka]} alt={`${nazwa}, zdjęcie ${i + 1}`} loading="lazy" draggable={false} className="pointer-events-none size-full object-cover" />}
-                <span className="absolute top-1 left-1 rounded bg-black/60 px-1.5 text-[11px] text-white tabular-nums">{i + 1}</span>
+                <Badge variant="secondary" className="absolute top-1 left-1 tabular-nums">{i + 1}</Badge>
                 {doUsuniecia === z.id ? (
-                  <Button size="xs" variant="destructive" className="absolute top-1 right-1 bg-destructive text-white hover:bg-destructive/90" onClick={async (e) => {
+                  <Button size="xs" variant="destructive" className="absolute top-1 right-1 bg-background hover:bg-background" onClick={async (e) => {
                     e.stopPropagation()
                     try { await usunZdjecie(z); zmienZdjecia([], [z.id]) } catch { toast.error("Nie udało się usunąć zdjęcia.") }
                     ustawDoUsuniecia(null)
                   }}>Usuń</Button>
                 ) : (
-                  <button type="button" aria-label="Usuń zdjęcie" onClick={(e) => { e.stopPropagation(); ustawDoUsuniecia(z.id) }}
-                    className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><XIcon className="size-3.5" /></button>
+                  <Button variant="secondary" size="icon-xs" aria-label="Usuń zdjęcie" className="absolute top-1 right-1" onClick={(e) => { e.stopPropagation(); ustawDoUsuniecia(z.id) }}><XIcon /></Button>
                 )}
               </div>
             ))}
@@ -831,7 +742,8 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
           {duze && <img src={adresy[duze.sciezka]} alt="" className="mx-auto max-h-[88svh] max-w-full rounded object-contain" />}
         </DialogContent>
       </Dialog>
-    </div>
+      </TabsContent>
+    </Tabs>
   )
 }
 

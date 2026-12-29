@@ -2,7 +2,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 
 const PUSTE = "__puste__"
 
-export function Wybor({ value, onChange, opcje, puste = "wszystkie", className, size }: {
+export function Wybor({ value, onChange, opcje, puste = "wszystkie", className, size, id }: {
+  id?: string
   value: string
   onChange: (value: string) => void
   opcje: [string, string][]
@@ -12,7 +13,7 @@ export function Wybor({ value, onChange, opcje, puste = "wszystkie", className, 
 }) {
   return (
     <Select value={value || PUSTE} onValueChange={(v) => onChange(v === PUSTE ? "" : v)}>
-      <SelectTrigger size={size} className={className ?? "w-full"}>
+      <SelectTrigger id={id} size={size} className={className ?? "w-full"}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

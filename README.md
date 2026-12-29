@@ -66,8 +66,10 @@ Dania używa tej samej tabeli i okna co Auto1 (`src/pages/auto1.tsx`, `src/compo
 | `src/lib/paczka.ts` | ZIP ze zdjęciami i Excel |
 | `src/lib/ogloszenia.ts` | wzory postów |
 
-### Moje auta: jak działa okno auta (od 10.11, makieta zatwierdzona przez właściciela)
-Plik `src/components/okno-mojego-auta.tsx`. Jedno okno na „Dodaj auto” i na edycję, w trzech krokach. „Zapisz” jest na każdym kroku; zamknięcie z niezapisanymi zmianami pyta „Zapisać zmiany?”.
+### Moje auta: jak działa okno auta (od 29.12, makieta zatwierdzona przez właściciela)
+Plik `src/components/okno-mojego-auta.tsx`. Nowe auto: trzy kroki (Dane, Stan, Zdjęcia), „Zapisz” na każdym. Zapisane auto: zakładki Podsumowanie (tylko do czytania), Dane, Stan, Zdjęcia; przycisk na dole to „Zamknij”, a po zmianie „Zapisz”. Okno ma stały rozmiar, przewija się tylko treść. Zamknięcie z niezapisanymi zmianami pyta „Zapisać zmiany?”.
+
+Zasada właściciela: tylko gotowe komponenty shadcn (`src/components/ui`), bez własnych odpowiedników. Pola formularza są w `src/components/pola.tsx` (Field, InputGroup, Calendar, Command), kafelki z liczbą i listy „nazwa – wartość” w `src/components/liczby.tsx` (wspólne z oknem Auto1). Na telefonie pola mają wysokość przycisków (`max-md:h-10` w `ui/input`, `ui/select`, `ui/input-group`). Przy `shadcn add` nie nadpisuj istniejących plików.
 - **1. Dane:**
   - Skąd auto: Auto1 / Inna aukcja / Handlarz / komis / Prywatnie / Inne. Przy Auto1 pole „Numer Auto1” wypełnia dane z nocnego skanu.
   - VIN rozpoznawany za darmo, bez serwisów (`src/lib/vin.ts`): marka zawsze, model i rocznik dla grupy VW, model dla Mercedesa. Gdy kod pasuje do dwóch modeli, są przyciski wyboru.

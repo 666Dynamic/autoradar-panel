@@ -14,7 +14,7 @@ import { pieniadze } from "@/lib/auta"
 import type { Dane } from "@/lib/dane"
 import { ZRODLA } from "@/lib/marki"
 import {
-  adresyZdjec, czyPdf, dataLabel, dniOd, doOtwarcia, NAZWA_STATUSU, nastepnyNumer, oczekujaceZdjecia, pamietanaWaluta, pobierzWszystko, poKolei,
+  adresyZdjec, czyPdf, dniOd, doOtwarcia, NAZWA_STATUSU, nastepnyNumer, oczekujaceZdjecia, pamietanaWaluta, pobierzWszystko, poKolei,
   przeniesStare, rachunek, stareAuta, STATUSY, wgraj, zapamietajWalute, type MojeAuto, type Rodzaj, type Wal, type Zdjecie,
 } from "@/lib/moje-auta"
 import { pobierzZdjecie } from "@/lib/paczka"
@@ -203,33 +203,31 @@ export function MojeAuta({ dane }: { dane: Dane }) {
           })}
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <Table>
+        <div className="rounded-lg border">
+          <Table className="min-w-3xl table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-20" />
-                <TableHead>Auto</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Zakup</TableHead>
-                <TableHead className="text-right">Dni na placu</TableHead>
-                <TableHead className="text-right">Zakup + koszty</TableHead>
-                <TableHead className="text-right">Cena</TableHead>
-                <TableHead className="text-right">Zysk</TableHead>
+                <TableHead className="w-[30%] pl-3">Auto</TableHead>
+                {["Status", "Na placu", "Zakup + koszty", "Cena", "Zysk"].map((t) => <TableHead key={t}>{t}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
               {lista.map((a) => {
                 const r = rachunek(a, kurs, waluta)
+                const dni = dniOd(a.przyjazd_data, a.sprzedaz_data)
                 return (
                   <TableRow key={a.id} className="cursor-pointer" onClick={() => ustawOtwarte(a.id)}>
-                    <TableCell>{miniatura(a.id) ? <img src={miniatura(a.id)} alt="" className="h-12 w-16 rounded-md object-cover" /> : <div className="h-12 w-16 rounded-md bg-muted" />}</TableCell>
-                    <TableCell className="min-w-40 whitespace-normal">{a.nazwa}<div className="text-xs text-muted-foreground">{nazwaZrodla(a)}{a.zrodlo_id ? ` ${a.zrodlo_id}` : ""}</div></TableCell>
+                    <TableCell className="pl-3 whitespace-normal">
+                      <div className="flex items-center gap-3">
+                        {miniatura(a.id) ? <img src={miniatura(a.id)} alt="" className="h-12 w-16 shrink-0 rounded-md object-cover" /> : <div className="h-12 w-16 shrink-0 rounded-md bg-muted" />}
+                        <div className="min-w-0">{a.nazwa}<div className="text-xs text-muted-foreground">{[a.rok, nazwaZrodla(a), a.zrodlo_id].filter(Boolean).join(" · ")}</div></div>
+                      </div>
+                    </TableCell>
                     <TableCell><Badge variant={a.status === "sprzedane" ? "secondary" : "outline"}>{NAZWA_STATUSU[a.status]}</Badge></TableCell>
-                    <TableCell className="tabular-nums">{dataLabel(a.zakup_data)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{dniOd(a.przyjazd_data, a.sprzedaz_data) ?? "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{kw(r.razem, waluta)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{kw(r.cena, waluta)}{r.cena !== null && <span className="block text-xs text-muted-foreground">{r.zakonczone ? "sprzedane" : "wystawione"}</span>}</TableCell>
-                    <TableCell className={cn("text-right tabular-nums", kolorZysku(r.zysk))}>{plusKw(r.zysk, waluta)}</TableCell>
+                    <TableCell className="tabular-nums">{dni === null ? "—" : `${dni} ${dni === 1 ? "dzień" : "dni"}`}</TableCell>
+                    <TableCell className="tabular-nums">{kw(r.razem, waluta)}</TableCell>
+                    <TableCell className="tabular-nums">{kw(r.cena, waluta)}</TableCell>
+                    <TableCell className={cn("tabular-nums", kolorZysku(r.zysk))}>{plusKw(r.zysk, waluta)}</TableCell>
                   </TableRow>
                 )
               })}
@@ -246,6 +244,7 @@ export function MojeAuta({ dane }: { dane: Dane }) {
           zamknij={() => ustawOtwarte(null)}
           dane={dane}
           kurs={kurs}
+          waluta={waluta}
           zdjecia={wybrane ? zdjeciaAuta(wybrane.id) : nowyId ? zdjeciaAuta(nowyId) : []}
           adresy={adresy}
           wgrywanie={wgrywanie}

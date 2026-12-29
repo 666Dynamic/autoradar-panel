@@ -68,3 +68,7 @@ export function linkOtomoto(marka: string, model: string, rok: number | null, km
   const s = q.toString()
   return `https://www.otomoto.pl/osobowe/${slug(marka)}/${slug(model)}${s ? "?" + s : ""}`
 }
+
+export const MIESIACE = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
+const ROK = new Date().getFullYear()
+export const LATA = Array.from({ length: ROK - 1989 }, (_, i) => String(ROK - i))

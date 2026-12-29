@@ -24,7 +24,7 @@ import { Wybor } from "@/components/wybor"
 import { pieniadze, przygotuj, type Wiersz } from "@/lib/auta"
 import type { Dane } from "@/lib/dane"
 import { LATA, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
-import { linkMobileMoje, linkOtomoto, type DoPorownania } from "@/lib/rynek"
+import { linkiRynku, type DoPorownania } from "@/lib/rynek"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import {
   czyPdf, dataLabel, dniOd, dodajAuto, NAZWA_STATUSU, nastepnyNumer, pamietanaWaluta, poKolei, przelicz, przesun, rachunek, RODZAJE, STATUSY, sumaSzkod,
@@ -266,7 +266,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
               <Liczba tytul="Razem z transportem" glowna={pelne(przelicz(razem, f.waluta, waluta, kurs), waluta)} mala={pelne(przelicz(razem, f.waluta, druga(waluta), kurs), druga(waluta))} />
               {srednia !== null && <Liczba tytul="Otomoto" opis={`średnia z ${zSkanu!.compared}`} glowna={pelne(przelicz(srednia, "EUR", waluta, kurs), waluta)} mala={pelne(przelicz(srednia, "EUR", druga(waluta), kurs), druga(waluta))} />}
             </div>
-            <Podobne a={doBazy(f, auto)}>{srednia !== null && <Button variant="outline" size="sm" className="flex-1" onClick={() => ustawOferty(zSkanu!)}>Oferty ze skanu</Button>}</Podobne>
+            <Podobne a={doBazy(f, auto)} zSkanu={zSkanu}>{srednia !== null && <Button variant="outline" size="sm" className="flex-1" onClick={() => ustawOferty(zSkanu!)}>Oferty ze skanu</Button>}</Podobne>
           </div>
           <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
           {f.status === "sprzedane" && (
@@ -300,7 +300,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 
             {auto && (
               <TabsContent value="podsumowanie" className="min-h-0 overflow-y-auto p-4">
-                <Podsumowanie a={{ ...auto, ...doBazy(f, auto) }} kurs={kurs} waluta={waluta} zdjecia={zdjecia} adresy={adresy} />
+                <Podsumowanie a={{ ...auto, ...doBazy(f, auto) }} zSkanu={zSkanu} kurs={kurs} waluta={waluta} zdjecia={zdjecia} adresy={adresy} />
               </TabsContent>
             )}
             <TabsContent value="dane" className="min-h-0 overflow-y-auto p-4">{daneAuta}</TabsContent>
@@ -375,7 +375,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 const pelne = (n: number | null, w: Wal) => pieniadze(n, w === "EUR" ? "eur" : "pln")
 const zPlusem = (n: number | null, w: Wal) => (n !== null && n > 0 ? "+" : "") + pelne(n, w)
 
-function Podsumowanie({ a, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; kurs: number; waluta: Wal; zdjecia: Zdjecie[]; adresy: Record<string, string> }) {
+function Podsumowanie({ a, zSkanu, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; zSkanu?: Wiersz; kurs: number; waluta: Wal; zdjecia: Zdjecie[]; adresy: Record<string, string> }) {
   const r = rachunek(a, kurs, waluta)
   const r2 = rachunek(a, kurs, druga(waluta))
   const dni = dniOd(a.przyjazd_data, a.sprzedaz_data)
@@ -425,14 +425,15 @@ function Podsumowanie({ a, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; kurs:
           ))}
         </div>
       )}
-      <Podobne a={a}>{link && <Button asChild variant="outline" size="sm" className="flex-1"><a href={link} target="_blank" rel="noopener">Moje ogłoszenie<ExternalLinkIcon /></a></Button>}</Podobne>
+      <Podobne a={a} zSkanu={zSkanu}>{link && <Button asChild variant="outline" size="sm" className="flex-1"><a href={link} target="_blank" rel="noopener">Moje ogłoszenie<ExternalLinkIcon /></a></Button>}</Podobne>
     </div>
   )
 }
 
 // Podobne auta na Otomoto i mobile.de, od najtańszych: żeby wiedzieć, za ile wystawić.
-function Podobne({ a, children }: { a: DoPorownania; children?: React.ReactNode }) {
-  const linki = ([["Otomoto", linkOtomoto(a)], ["mobile.de", linkMobileMoje(a)]] as const).filter(([, url]) => url)
+function Podobne({ a, zSkanu, children }: { a: DoPorownania; zSkanu?: Wiersz; children?: React.ReactNode }) {
+  const { otomoto, mobile } = linkiRynku(a, zSkanu)
+  const linki = ([["Otomoto", otomoto], ["mobile.de", mobile]] as const).filter(([, url]) => url)
   if (!linki.length && !children) return null
   return (
     <div className="flex flex-wrap gap-2">

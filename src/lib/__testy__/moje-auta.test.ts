@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import { MARKI } from "@/lib/marki"
-import { kwotaLiczba, kwotaTekst, nastepnyNumer, przelicz, przesun, rachunek, zPolskiej, type MojeAuto, type Zdjecie } from "@/lib/moje-auta"
-import { linkMobileMoje, linkOtomoto, type DoPorownania } from "@/lib/rynek"
+import type { Wiersz } from "@/lib/auta"
+import { linkMobile } from "@/lib/mobile"
+import { zAuta1, kwotaLiczba, kwotaTekst, nastepnyNumer, przelicz, przesun, rachunek, zPolskiej, type MojeAuto, type Zdjecie } from "@/lib/moje-auta"
+import { linkiRynku, linkMobileMoje, linkOtomoto, type DoPorownania } from "@/lib/rynek"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import { rozpoznajVin } from "@/lib/vin"
 
@@ -114,6 +116,12 @@ describe("Moje auta: wpisywanie", () => {
     expect(["Klasa C", "C-Klasse", "V-Klasa", "GLC-Klasse"].map((m) => model("Mercedes-Benz", m))).toEqual(["klasa-c", "klasa-c", "klasa-v", "glc"])
     expect([model("BMW", "Seria 3"), model("BMW", "3er"), model("Volkswagen", "Golf VII"), model("Volkswagen", "ID.4"), model("Volvo", "XC60"), model("Cupra", "Leon")]).toEqual(["seria-3", "seria-3", "golf", "id4", "xc-60", "cupra-leon"])
     expect([model("Opel", "Insignia Sports Tourer"), model("Mercedes-Benz", "E-Klasse All-Terrain"), model("Kia", "cee'd"), model("MINI", "MINI"), model("Land Rover", "Evoque Cabriolet")]).toEqual(["insignia", "klasa-e", "ceed", "cooper", "range-rover-evoque"])
+  })
+  it("auto ze skanu ma te same linki co w Auto1, po poprawce danych własne", () => {
+    const r = { make: "Audi", model: "A4", title: "Audi A4", reg: "2018-05", _year: 2018, km: 240000, hp: 190, fuel: "diesel", gear: "duplex", search_url: "https://www.otomoto.pl/osobowe?ze=skanu" } as Wiersz
+    expect(linkiRynku(zAuta1(r), r)).toEqual({ otomoto: r.search_url, mobile: linkMobile(r) })
+    expect(linkiRynku({ ...zAuta1(r), przebieg_km: 250000 }, r).otomoto).toContain("290000")
+    expect(linkiRynku(zAuta1(r)).otomoto).toBe(linkOtomoto(zAuta1(r)))
   })
   it("link do mobile.de z tymi samymi zasadami", () => {
     const q = new URL(linkMobileMoje(a4())!).searchParams

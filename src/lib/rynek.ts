@@ -1,7 +1,9 @@
 // Linki „podobne auta” dla Moich aut: Otomoto i mobile.de, z zasadami porównania ze skanu:
 // rocznik ±2, moc ±10 KM, przebieg do +40.000 km, paliwo, skrzynia, bez uszkodzonych, od najtańszych.
 import type { Auto } from "@/lib/dane"
+import type { Wiersz } from "@/lib/auta"
 import { linkMobile } from "@/lib/mobile"
+import { zAuta1 } from "@/lib/moje-auta"
 
 export type DoPorownania = { marka?: string | null; model?: string | null; rok?: number | null; przebieg_km?: number | null; moc_km?: number | null; paliwo?: string | null; skrzynia?: string | null; ogloszenie?: string | null }
 
@@ -61,4 +63,13 @@ export function linkMobileMoje(a: DoPorownania): string | null {
   return linkMobile({
     make, model, title: `${make} ${model}`, reg: `${a.rok}-01`, km: a.przebieg_km, hp: a.moc_km ?? null, fuel: PALIWO[a.paliwo ?? ""]?.[1] ?? null, gear: SKRZYNIA[a.skrzynia ?? ""]?.[1] ?? null,
   } as Auto)
+}
+
+// Auto ze skanu Auto1: te same linki co w zakładce Auto1. Składamy własne tylko dla aut spoza skanu
+// albo gdy dane auta zostały poprawione ręcznie.
+export function linkiRynku(a: DoPorownania, zSkanu?: Wiersz): { otomoto: string | null; mobile: string | null } {
+  const { marka, model, rok, przebieg_km, moc_km, paliwo, skrzynia } = zSkanu ? zAuta1(zSkanu) : {}
+  const teSame = zSkanu && Object.entries({ marka, model, rok, przebieg_km, moc_km, paliwo, skrzynia }).every(([k, v]) => (a[k as keyof DoPorownania] ?? null) === (v ?? null))
+  if (teSame) return { otomoto: zSkanu.search_url ?? linkOtomoto(a), mobile: linkMobile(zSkanu) }
+  return { otomoto: linkOtomoto(a), mobile: linkMobileMoje(a) }
 }

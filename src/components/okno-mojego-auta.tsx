@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
@@ -42,8 +42,6 @@ const ile = (n: number) => (n === 1 ? "zdjęcie" : n % 10 >= 2 && n % 10 <= 4 &&
 // Kwota z groszami, gdy są: „7.900,50 €”.
 const kw = (n: number | null, w: Wal) =>
   n === null ? "—" : `${n.toLocaleString("de-DE", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })} ${w === "EUR" ? "€" : "zł"}`
-
-const opisKursu = (kurs: number) => `kurs NBP: 1 € = ${kurs.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} zł`
 
 const druga = (w: Wal): Wal => (w === "EUR" ? "PLN" : "EUR")
 // Kwota w swojej walucie, a pod nią (albo obok) mniejsza w drugiej, po kursie z nocnego skanu.
@@ -264,9 +262,8 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
           <div className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-sm font-medium">Razem z transportem</span>
             <span className="flex text-base font-semibold"><WDwochWalutach kwota={razem} waluta={f.waluta} kurs={kurs} obok /></span>
-            {razem !== null && <span className="text-xs text-muted-foreground">{opisKursu(kurs)}</span>}
           </div>
-          <div className="sm:col-span-2"><Rynek f={f} zSkanu={zSkanu} kurs={kurs} pokaz={ustawOferty} /></div>
+          {zSkanu && <Rynek f={f} zSkanu={zSkanu} kurs={kurs} pokaz={ustawOferty} />}
           <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
           {f.status === "sprzedane" && (
             <>
@@ -434,24 +431,17 @@ function Podsumowanie({ a, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; kurs:
   )
 }
 
-// Porównanie z rynkiem (w walucie sprzedaży): dla auta z nocnego skanu Auto1 średnia 1–5 najtańszych ofert; dla każdego auta link do Otomoto.
-function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz | undefined; kurs: number; pokaz: (r: Wiersz) => void }) {
-  if (!f.marka || !f.model) return <Item variant="outline"><ItemContent><ItemDescription>Porównanie z rynkiem pojawi się, gdy wybierzesz markę i model.</ItemDescription></ItemContent></Item>
-  const rok = Number(f.rok) || null
-  const km = Number(f.przebieg) || null
-  const srednia = zSkanu ? (f.walutaSprzedazy === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? (zSkanu.o_eur === null ? null : zSkanu.o_eur * kurs)) : null
+// Średnia najtańszych ofert z nocnego skanu: tylko dla auta z Auto1, które w nim jest i ma oferty.
+function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz; kurs: number; pokaz: (r: Wiersz) => void }) {
+  const srednia = f.walutaSprzedazy === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? przelicz(zSkanu.o_eur, "EUR", "PLN", kurs)
+  if (srednia === null) return null
   return (
-    <Item variant="outline">
+    <Item variant="outline" className="sm:col-span-2">
       <ItemContent>
-        <ItemTitle>{srednia !== null ? `Średnia ${zSkanu!.compared ?? ""} najtańszych: ${kw(Math.round(srednia), f.walutaSprzedazy)}` : "Rynek"}</ItemTitle>
-        <ItemDescription>
-          {srednia !== null ? "Z nocnego skanu, rocznik ±2, przebieg do +40.000 km." : zSkanu ? "Nocny skan nie znalazł ofert do porównania." : "Średnia z nocnego skanu jest tylko dla aut z Auto1 (po numerze)."}
-        </ItemDescription>
+        <ItemTitle>Otomoto, średnia {zSkanu.compared ?? ""} najtańszych</ItemTitle>
+        <span className="flex"><WDwochWalutach kwota={Math.round(srednia)} waluta={f.walutaSprzedazy} kurs={kurs} obok /></span>
       </ItemContent>
-      <ItemActions>
-        {zSkanu && <Button variant="outline" size="sm" onClick={() => pokaz(zSkanu)}>Pokaż oferty</Button>}
-        <Button asChild variant="outline" size="sm"><a href={linkOtomoto(f.marka, f.model, rok, km)} target="_blank" rel="noopener">Otomoto<ExternalLinkIcon /></a></Button>
-      </ItemActions>
+      <ItemActions><Button variant="outline" size="sm" onClick={() => pokaz(zSkanu)}>Pokaż oferty</Button></ItemActions>
     </Item>
   )
 }
@@ -498,7 +488,7 @@ function Stan({ f, kurs, zmien, zdjecia, adresy, dodajZdjecie }: {
             ))}
             {suma > 0 && (
               <Item role="listitem" variant="muted" size="xs">
-                <ItemContent><ItemTitle>Razem</ItemTitle><ItemDescription>{opisKursu(kurs)}</ItemDescription></ItemContent>
+                <ItemContent><ItemTitle>Razem</ItemTitle></ItemContent>
                 <ItemActions className="pr-9 font-medium max-md:pr-11"><WDwochWalutach kwota={suma} waluta={walutaSumy} kurs={kurs} /></ItemActions>
               </Item>
             )}

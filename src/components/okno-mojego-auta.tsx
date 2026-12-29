@@ -23,7 +23,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Wybor } from "@/components/wybor"
 import { pieniadze, przygotuj, type Wiersz } from "@/lib/auta"
 import type { Dane } from "@/lib/dane"
-import { LATA, linkOtomoto, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
+import { LATA, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
+import { linkMobileMoje, linkOtomoto, type DoPorownania } from "@/lib/rynek"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import {
   czyPdf, dataLabel, dniOd, dodajAuto, NAZWA_STATUSU, nastepnyNumer, pamietanaWaluta, poKolei, przelicz, przesun, rachunek, RODZAJE, STATUSY, sumaSzkod,
@@ -184,6 +185,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
   const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
+  const srednia = zSkanu?.o_eur ?? null
   const krok = KROKI.findIndex(([k]) => k === zakladka)
 
   // ---- Dane ----
@@ -259,11 +261,13 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
         <div className="grid gap-4 sm:grid-cols-2">
           <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustawWalute={(w) => zmien(f.transport === null ? { waluta: w, walutaTransportu: w } : { waluta: w })} ustaw={(v) => zmien({ zakup: v })} /></Pole>
           <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.walutaTransportu} ustawWalute={(w) => zmien({ walutaTransportu: w })} ustaw={(v) => zmien({ transport: v })} /></Pole>
-          <div className="flex flex-col gap-1 sm:col-span-2">
-            <span className="text-sm font-medium">Razem z transportem</span>
-            <span className="flex text-base font-semibold"><WDwochWalutach kwota={razem} waluta={f.waluta} kurs={kurs} obok /></span>
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <div className={cn("grid gap-2 sm:gap-4", srednia !== null && "grid-cols-2")}>
+              <Liczba tytul="Razem z transportem" glowna={pelne(przelicz(razem, f.waluta, waluta, kurs), waluta)} mala={pelne(przelicz(razem, f.waluta, druga(waluta), kurs), druga(waluta))} />
+              {srednia !== null && <Liczba tytul="Otomoto" opis={`średnia z ${zSkanu!.compared}`} glowna={pelne(przelicz(srednia, "EUR", waluta, kurs), waluta)} mala={pelne(przelicz(srednia, "EUR", druga(waluta), kurs), druga(waluta))} />}
+            </div>
+            <Podobne a={doBazy(f, auto)}>{srednia !== null && <Button variant="outline" size="sm" className="flex-1" onClick={() => ustawOferty(zSkanu!)}>Oferty ze skanu</Button>}</Podobne>
           </div>
-          {zSkanu && <Rynek f={f} zSkanu={zSkanu} kurs={kurs} pokaz={ustawOferty} />}
           <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
           {f.status === "sprzedane" && (
             <>
@@ -421,28 +425,20 @@ function Podsumowanie({ a, kurs, waluta, zdjecia, adresy }: { a: MojeAuto; kurs:
           ))}
         </div>
       )}
-      {(link || (a.marka && a.model)) && (
-        <div className="flex flex-wrap gap-2">
-          {link && <Button asChild variant="outline" size="sm" className="flex-1"><a href={link} target="_blank" rel="noopener">Moje ogłoszenie<ExternalLinkIcon /></a></Button>}
-          {a.marka && a.model && <Button asChild variant="outline" size="sm" className="flex-1"><a href={linkOtomoto(a.marka, a.model, a.rok, a.przebieg_km)} target="_blank" rel="noopener">Podobne na Otomoto<ExternalLinkIcon /></a></Button>}
-        </div>
-      )}
+      <Podobne a={a}>{link && <Button asChild variant="outline" size="sm" className="flex-1"><a href={link} target="_blank" rel="noopener">Moje ogłoszenie<ExternalLinkIcon /></a></Button>}</Podobne>
     </div>
   )
 }
 
-// Średnia najtańszych ofert z nocnego skanu: tylko dla auta z Auto1, które w nim jest i ma oferty.
-function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz; kurs: number; pokaz: (r: Wiersz) => void }) {
-  const srednia = f.walutaSprzedazy === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? przelicz(zSkanu.o_eur, "EUR", "PLN", kurs)
-  if (srednia === null) return null
+// Podobne auta na Otomoto i mobile.de, od najtańszych: żeby wiedzieć, za ile wystawić.
+function Podobne({ a, children }: { a: DoPorownania; children?: React.ReactNode }) {
+  const linki = ([["Otomoto", linkOtomoto(a)], ["mobile.de", linkMobileMoje(a)]] as const).filter(([, url]) => url)
+  if (!linki.length && !children) return null
   return (
-    <Item variant="outline" className="sm:col-span-2">
-      <ItemContent>
-        <ItemTitle>Otomoto, średnia {zSkanu.compared ?? ""} najtańszych</ItemTitle>
-        <span className="flex"><WDwochWalutach kwota={Math.round(srednia)} waluta={f.walutaSprzedazy} kurs={kurs} obok /></span>
-      </ItemContent>
-      <ItemActions><Button variant="outline" size="sm" onClick={() => pokaz(zSkanu)}>Pokaż oferty</Button></ItemActions>
-    </Item>
+    <div className="flex flex-wrap gap-2">
+      {linki.map(([nazwa, url]) => <Button key={nazwa} asChild variant="outline" size="sm" className="flex-1"><a href={url!} target="_blank" rel="noopener">{nazwa}<ExternalLinkIcon /></a></Button>)}
+      {children}
+    </div>
   )
 }
 

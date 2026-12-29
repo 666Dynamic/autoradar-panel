@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { linkOtomoto } from "@/lib/marki"
+import { MARKI } from "@/lib/marki"
 import { kwotaLiczba, kwotaTekst, nastepnyNumer, przelicz, przesun, rachunek, zPolskiej, type MojeAuto, type Zdjecie } from "@/lib/moje-auta"
+import { linkMobileMoje, linkOtomoto, type DoPorownania } from "@/lib/rynek"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import { rozpoznajVin } from "@/lib/vin"
 
@@ -97,11 +98,30 @@ describe("Moje auta: wpisywanie", () => {
     expect(kwotaLiczba("")).toBeNull()
   })
 
+  const a4 = (z: Partial<DoPorownania> = {}): DoPorownania => ({ marka: "Audi", model: "A4", rok: 2018, przebieg_km: 240000, moc_km: 190, paliwo: "Diesel", skrzynia: "Automatyczna", ...z })
+  const model = (marka: string, m: string, ogloszenie?: string) => new URL(linkOtomoto(a4({ marka, model: m, ogloszenie }))!).searchParams.get("search[filter_enum_model]")
   it("link do Otomoto z zasadami porównania", () => {
-    expect(linkOtomoto("Mercedes-Benz", "Klasa C", 2019, 150000)).toBe(
-      "https://www.otomoto.pl/osobowe/mercedes-benz/c-klasa?search%5Bfilter_float_year%3Afrom%5D=2017&search%5Bfilter_float_year%3Ato%5D=2021&search%5Bfilter_float_mileage%3Ato%5D=190000",
-    )
-    expect(linkOtomoto("Škoda", "Octavia", null, null)).toBe("https://www.otomoto.pl/osobowe/skoda/octavia")
+    const q = Object.fromEntries(new URL(linkOtomoto(a4())!).searchParams)
+    expect(q).toEqual({
+      "search[filter_enum_make]": "audi", "search[filter_enum_model]": "a4-avant", "search[filter_enum_damaged]": "0", "search[filter_enum_fuel_type]": "diesel", "search[filter_enum_gearbox]": "automatic",
+      "search[filter_float_year:from]": "2016", "search[filter_float_year:to]": "2020", "search[filter_float_engine_power:from]": "180", "search[filter_float_engine_power:to]": "200",
+      "search[filter_float_mileage:to]": "280000", "search[order]": "filter_float_price:asc",
+    })
+    expect(linkOtomoto(a4({ model: null }))).toBeNull()
+  })
+  it("nazwy modeli na Otomoto", () => {
+    expect(model("Audi", "A4", "https://www.otomoto.pl/osobowe/oferta/audi-a4-limousine-ID6.html")).toBe("a4-limousine")
+    expect(["Klasa C", "C-Klasse", "V-Klasa", "GLC-Klasse"].map((m) => model("Mercedes-Benz", m))).toEqual(["klasa-c", "klasa-c", "klasa-v", "glc"])
+    expect([model("BMW", "Seria 3"), model("BMW", "3er"), model("Volkswagen", "Golf VII"), model("Volkswagen", "ID.4"), model("Volvo", "XC60"), model("Cupra", "Leon")]).toEqual(["seria-3", "seria-3", "golf", "id4", "xc-60", "cupra-leon"])
+    expect([model("Opel", "Insignia Sports Tourer"), model("Mercedes-Benz", "E-Klasse All-Terrain"), model("Kia", "cee'd"), model("MINI", "MINI"), model("Land Rover", "Evoque Cabriolet")]).toEqual(["insignia", "klasa-e", "ceed", "cooper", "range-rover-evoque"])
+  })
+  it("link do mobile.de z tymi samymi zasadami", () => {
+    const q = new URL(linkMobileMoje(a4())!).searchParams
+    expect([q.get("fr"), q.get("ml"), q.get("ft"), q.get("tr"), q.get("dam"), q.get("sb")]).toEqual(["2016:2020", ":280000", "DIESEL", "AUTOMATIC_GEAR", "false", "p"])
+    for (const [ma, mo] of [["Mercedes-Benz", "Klasa C"], ["BMW", "Seria 3"], ["Škoda", "Octavia"], ["Volkswagen", "Golf"], ["Land Rover", "Range Rover Evoque"]]) expect(linkMobileMoje(a4({ marka: ma, model: mo }))).not.toBeNull()
+    expect(linkMobileMoje(a4({ przebieg_km: null }))).toBeNull()
+    const bez = Object.entries(MARKI).flatMap(([ma, l]) => l.filter((mo) => !linkMobileMoje(a4({ marka: ma, model: mo }))).map((mo) => `${ma} ${mo}`))
+    expect(bez.length).toBeLessThanOrEqual(44) // modele spoza tabeli mobile.de: bez przycisku
   })
 })
 

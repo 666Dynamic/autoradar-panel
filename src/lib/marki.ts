@@ -54,21 +54,6 @@ export const skrzyniaZAuto1 = (k: string | null) => (!k ? null : k === "manual" 
 // Auto1 pisze „Skoda”, lista ma „Škoda”.
 export const markaZAuto1 = (m: string | null) => (!m ? null : Object.keys(MARKI).find((x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase() === m.toLowerCase()) ?? m)
 
-// Wyszukiwanie na Otomoto z zasadami porównania: rocznik ±2, przebieg do +40.000 km.
-const slug = (s: string) =>
-  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-    .replace(/^klasa (\w)$/, "$1-klasa").replace(/^seria (\d)$/, "seria-$1").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
-export function linkOtomoto(marka: string, model: string, rok: number | null, km: number | null): string {
-  const q = new URLSearchParams()
-  if (rok) {
-    q.set("search[filter_float_year:from]", String(rok - 2))
-    q.set("search[filter_float_year:to]", String(rok + 2))
-  }
-  if (km) q.set("search[filter_float_mileage:to]", String(km + 40000))
-  const s = q.toString()
-  return `https://www.otomoto.pl/osobowe/${slug(marka)}/${slug(model)}${s ? "?" + s : ""}`
-}
-
 export const MIESIACE = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
 const ROK = new Date().getFullYear()
 export const LATA = Array.from({ length: ROK - 1989 }, (_, i) => String(ROK - i))

@@ -46,9 +46,10 @@ export type MojeAuto = {
   zakup_data: string | null
   przyjazd_data: string | null
   transport_kwota: number | null
-  wystawienie_kwota: number | null // cena, za którą chcę sprzedać
+  wystawienie_data: string | null
+  wystawienie_kwota: number | null // cena, za którą chcę sprzedać (w sprzedaz_waluta)
   min_zysk_kwota: number | null
-  sprzedaz_waluta: Wal // od 10.11 nieużywana: wszystkie kwoty auta są w zakup_waluta
+  sprzedaz_waluta: Wal // cena wystawienia i sprzedaży; zakup, transport i szkody są w zakup_waluta
   sprzedaz_kwota: number | null
   sprzedaz_data: string | null
   notatka: string
@@ -86,27 +87,33 @@ export type Rachunek = {
   zakonczone: boolean // zysk z prawdziwej sprzedaży
 }
 
-// Wszystkie kwoty auta są w jego walucie (zakup_waluta); `na` to waluta widoku listy.
+// Zakup, transport i szkody są w zakup_waluta, ceny sprzedaży w sprzedaz_waluta; `na` to waluta widoku listy.
 export function rachunek(a: MojeAuto, kurs: number, na: Wal): Rachunek {
   const w = a.zakup_waluta
   const kosztyAuta = (a.transport_kwota ?? 0) + a.szkody.reduce((s, x) => s + (x.kwota ?? 0), 0)
   const zakup = przelicz(a.zakup_kwota, w, na, kurs)
   const koszty = przelicz(kosztyAuta, w, na, kurs) ?? 0
   const razem = zakup === null ? null : zakup + koszty
-  const sprzedaz = przelicz(a.sprzedaz_kwota, w, na, kurs)
-  const cena = sprzedaz ?? przelicz(a.wystawienie_kwota, w, na, kurs)
+  const sprzedaz = przelicz(a.sprzedaz_kwota, a.sprzedaz_waluta, na, kurs)
+  const cena = sprzedaz ?? przelicz(a.wystawienie_kwota, a.sprzedaz_waluta, na, kurs)
   const zysk = razem === null || cena === null ? null : cena - razem
   return { zakup, koszty, razem, cena, zysk, zakonczone: sprzedaz !== null }
 }
 
 // Przesunięcie zdjęcia z miejsca `z` na `na` w jego grupie: nowe numery tylko dla zdjęć, które zmieniły miejsce.
+// Zdjęcia wymieniają się numerami, które już mają, więc nie wchodzą na numery zdjęć jeszcze wgrywanych.
 export function przesun(lista: Zdjecie[], z: number, na: number): { id: string; kolejnosc: number }[] {
   if (z === na || z < 0 || na < 0 || z >= lista.length || na >= lista.length) return []
   const nowa = [...lista]
   const [ruszone] = nowa.splice(z, 1)
   nowa.splice(na, 0, ruszone)
-  return nowa.flatMap((x, i) => (x.kolejnosc === i ? [] : [{ id: x.id, kolejnosc: i }]))
+  const numery: number[] = []
+  for (const x of lista) numery.push(Math.max(x.kolejnosc, (numery.at(-1) ?? -1) + 1)) // powtórzony numer: następny wolny
+  return nowa.flatMap((x, i) => (x.kolejnosc === numery[i] ? [] : [{ id: x.id, kolejnosc: numery[i] }]))
 }
+// Numer za ostatnim zdjęciem grupy: nowe zdjęcia zawsze idą na koniec, także po usunięciu któregoś ze środka.
+export const nastepnyNumer = (zdjecia: Zdjecie[], autoId: string, rodzaj: Rodzaj) =>
+  zdjecia.reduce((m, z) => (z.auto_id === autoId && z.rodzaj === rodzaj ? Math.max(m, z.kolejnosc + 1) : m), 0)
 export const poKolei = (a: Zdjecie, b: Zdjecie) => a.kolejnosc - b.kolejnosc || a.sciezka.localeCompare(b.sciezka)
 
 // Daty po polsku: „08.11.2026” ⇄ „2026-11-08”. Wpisać można „8.11” (bieżący rok), „8.11.26”, „8 11 2026”, „08112026”.

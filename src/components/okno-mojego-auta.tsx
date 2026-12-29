@@ -18,7 +18,7 @@ import type { Dane } from "@/lib/dane"
 import { linkOtomoto, MARKI, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import {
-  czyPdf, dodajAuto, kwotaLiczba, kwotaNaTekst, kwotaTekst, naPolska, pamietanaWaluta, poKolei, przesun, RODZAJE, STATUSY,
+  czyPdf, dodajAuto, kwotaLiczba, kwotaNaTekst, kwotaTekst, naPolska, nastepnyNumer, pamietanaWaluta, poKolei, przesun, RODZAJE, STATUSY,
   usunAuto, usunZdjecie, zAuta1, zapamietajWalute, zmienAuto, zmienZdjecie, zPolskiej,
   type MojeAuto, type NoweAuto, type Rodzaj, type Status, type Szkoda, type Wal, type Zdjecie,
 } from "@/lib/moje-auta"
@@ -27,7 +27,8 @@ import { czystyVin, rozpoznajVin } from "@/lib/vin"
 
 export type Wgrywanie = { autoId: string; rodzaj: Rodzaj; gotowe: number; razem: number; bledy: number }
 
-const KLUCZ_WALUTY = "ar_moje_waluta_auta" // ostatnio wybrana waluta nowego auta
+const KLUCZ_WALUTY = "ar_moje_waluta_auta" // ostatnio wybrana waluta zakupu nowego auta
+const KLUCZ_SPRZEDAZY = "ar_moje_waluta_sprzedazy"
 const MIESIACE = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"]
 const ROK = new Date().getFullYear()
 const LATA = Array.from({ length: ROK - 1989 }, (_, i) => String(ROK - i))
@@ -42,7 +43,7 @@ const kw = (n: number | null, w: Wal) =>
 type Formularz = {
   status: Status; zrodlo: MojeAuto["zrodlo"]; zrodlo_id: string; vin: string; marka: string; model: string; rok: string
   rej_miesiac: string; rej_rok: string; paliwo: string; skrzynia: string; moc: string; przebieg: string; wlasciciele: string
-  zakup_data: string | null; przyjazd_data: string | null; waluta: Wal; zakup: number | null; transport: number | null
+  zakup_data: string | null; przyjazd_data: string | null; wystawienie_data: string | null; waluta: Wal; walutaSprzedazy: Wal; zakup: number | null; transport: number | null
   docelowa: number | null; sprzedaz: number | null; sprzedaz_data: string | null; ogloszenie: string
   szkody: Szkoda[]; lakier: string; notatka: string
 }
@@ -53,8 +54,9 @@ function zAuta(a: MojeAuto | null): Formularz {
   return {
     status: a?.status ?? "kupione", zrodlo: a?.zrodlo ?? "auto1", zrodlo_id: s(a?.zrodlo_id), vin: s(a?.vin), marka: s(a?.marka), model: s(a?.model),
     rok: s(a?.rok), rej_miesiac: s(a?.rej_miesiac), rej_rok: s(a?.rej_rok), paliwo: s(a?.paliwo), skrzynia: s(a?.skrzynia), moc: s(a?.moc_km),
-    przebieg: s(a?.przebieg_km), wlasciciele: s(a?.wlasciciele), zakup_data: a?.zakup_data ?? null, przyjazd_data: a?.przyjazd_data ?? null,
-    waluta: a?.zakup_waluta ?? pamietanaWaluta(KLUCZ_WALUTY, "EUR"), zakup: a?.zakup_kwota ?? null, transport: a?.transport_kwota ?? null,
+    przebieg: s(a?.przebieg_km), wlasciciele: s(a?.wlasciciele), zakup_data: a?.zakup_data ?? null, przyjazd_data: a?.przyjazd_data ?? null, wystawienie_data: a?.wystawienie_data ?? null,
+    waluta: a?.zakup_waluta ?? pamietanaWaluta(KLUCZ_WALUTY, "EUR"), walutaSprzedazy: a?.sprzedaz_waluta ?? pamietanaWaluta(KLUCZ_SPRZEDAZY, "PLN"),
+    zakup: a?.zakup_kwota ?? null, transport: a?.transport_kwota ?? null,
     docelowa: a?.wystawienie_kwota ?? null, sprzedaz: a?.sprzedaz_kwota ?? null, sprzedaz_data: a?.sprzedaz_data ?? null, ogloszenie: s(a?.ogloszenie),
     szkody: a?.szkody ?? [], lakier: a?.lakier ?? "", notatka: a?.notatka ?? "",
   }
@@ -66,7 +68,7 @@ function doBazy(f: Formularz, stara: MojeAuto | null): NoweAuto {
     nazwa, status: f.status, zrodlo: f.zrodlo, zrodlo_id: f.zrodlo === "auto1" ? f.zrodlo_id.trim().toUpperCase() || null : stara?.zrodlo_id ?? null,
     vin: f.vin || null, marka: f.marka.trim() || null, model: f.model.trim() || null, rok: n(f.rok), rej_miesiac: n(f.rej_miesiac), rej_rok: n(f.rej_rok),
     paliwo: f.paliwo || null, skrzynia: f.skrzynia || null, moc_km: n(f.moc), przebieg_km: n(f.przebieg), wlasciciele: f.wlasciciele || null,
-    zakup_data: f.zakup_data, przyjazd_data: f.przyjazd_data, zakup_waluta: f.waluta, sprzedaz_waluta: f.waluta, zakup_kwota: f.zakup,
+    zakup_data: f.zakup_data, przyjazd_data: f.przyjazd_data, wystawienie_data: f.wystawienie_data, zakup_waluta: f.waluta, sprzedaz_waluta: f.walutaSprzedazy, zakup_kwota: f.zakup,
     transport_kwota: f.transport, wystawienie_kwota: f.docelowa, sprzedaz_kwota: f.status === "sprzedane" ? f.sprzedaz : null,
     sprzedaz_data: f.status === "sprzedane" ? f.sprzedaz_data : null, ogloszenie: f.ogloszenie.trim() || null,
     szkody: f.szkody, lakier: f.lakier, notatka: f.notatka,
@@ -84,18 +86,18 @@ function Pole({ id, etykieta, children, className }: { id?: string; etykieta: st
   )
 }
 
-function ZJednostka({ jednostka, children }: { jednostka: string; children: React.ReactNode }) {
+function ZJednostka({ jednostka, children }: { jednostka: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex h-9 items-center rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30">
       {children}
-      <span className="pr-3 text-sm text-muted-foreground">{jednostka}</span>
+      {typeof jednostka === "string" ? <span className="pr-3 text-sm text-muted-foreground">{jednostka}</span> : jednostka}
     </div>
   )
 }
 const wJednostce = "h-full border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
 
-// Kwota z groszami; kropki tysięcy pojawiają się same.
-function PoleKwoty({ id, wartosc, ustaw, waluta }: { id: string; wartosc: number | null; ustaw: (v: number | null) => void; waluta: Wal }) {
+// Kwota z groszami; kropki tysięcy pojawiają się same. Z `ustawWalute` walutę wybiera się w polu (€ albo zł).
+function PoleKwoty({ id, wartosc, ustaw, waluta, ustawWalute }: { id: string; wartosc: number | null; ustaw: (v: number | null) => void; waluta: Wal; ustawWalute?: (w: Wal) => void }) {
   const [t, ustawT] = React.useState(() => kwotaNaTekst(wartosc))
   const [poprzednia, ustawPoprzednia] = React.useState(wartosc)
   if (wartosc !== poprzednia) { // kwota zmieniona z zewnątrz (np. z nocnego skanu)
@@ -103,7 +105,12 @@ function PoleKwoty({ id, wartosc, ustaw, waluta }: { id: string; wartosc: number
     if (kwotaLiczba(t) !== wartosc) ustawT(kwotaNaTekst(wartosc))
   }
   return (
-    <ZJednostka jednostka={waluta === "EUR" ? "€" : "zł"}>
+    <ZJednostka jednostka={!ustawWalute ? (waluta === "EUR" ? "€" : "zł") : (
+      <ToggleGroup type="single" size="sm" spacing={1} className="mr-1 shrink-0" aria-label="Waluta" value={waluta} onValueChange={(v) => v && ustawWalute(v as Wal)}>
+        <ToggleGroupItem value="EUR" aria-label="Euro" className="min-w-8">€</ToggleGroupItem>
+        <ToggleGroupItem value="PLN" aria-label="Złote" className="min-w-8">zł</ToggleGroupItem>
+      </ToggleGroup>
+    )}>
       <Input id={id} inputMode="decimal" autoComplete="off" className={wJednostce} value={t}
         onChange={(e) => { const x = kwotaTekst(e.target.value); ustawT(x); ustaw(kwotaLiczba(x)) }} />
     </ZJednostka>
@@ -258,7 +265,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
     const a = nowe ? await dodajAuto(rekord) : await zmienAuto(id.current!, rekord)
     id.current = a.id
     ustawWBazie(true)
-    if (nowe) zapamietajWalute(KLUCZ_WALUTY, f.waluta)
+    if (nowe) { zapamietajWalute(KLUCZ_WALUTY, f.waluta); zapamietajWalute(KLUCZ_SPRZEDAZY, f.walutaSprzedazy) }
     zapisane(a, nowe)
     ustawZmienione(false)
     return a
@@ -378,28 +385,23 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
         <Pole etykieta="Status"><Wybor value={f.status} onChange={(v) => zmien({ status: (v || "kupione") as Status })} puste="wybierz" opcje={STATUSY.map(([a, b]) => [a, b])} /></Pole>
         <Pole id="ma-zakup-data" etykieta="Data zakupu"><PoleDaty id="ma-zakup-data" iso={f.zakup_data} ustaw={(v) => zmien({ zakup_data: v })} /></Pole>
         <Pole id="ma-przyjazd" etykieta="Przyjazd auta"><PoleDaty id="ma-przyjazd" iso={f.przyjazd_data} ustaw={(v) => zmien({ przyjazd_data: v })} /></Pole>
+        <Pole id="ma-wystawienie-data" etykieta="Data wystawienia"><PoleDaty id="ma-wystawienie-data" iso={f.wystawienie_data} ustaw={(v) => zmien({ wystawienie_data: v })} /></Pole>
       </div>
 
       <section className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="font-semibold">Ceny</h3>
-          <ToggleGroup type="single" variant="outline" size="sm" value={f.waluta} onValueChange={(v) => v && zmien({ waluta: v as Wal })}>
-            <ToggleGroupItem value="EUR" aria-label="Euro">€</ToggleGroupItem>
-            <ToggleGroupItem value="PLN" aria-label="Złote">zł</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        <h3 className="font-semibold">Ceny</h3>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustaw={(v) => zmien({ zakup: v })} /></Pole>
+          <Pole id="ma-zakup" etykieta="Cena zakupu"><PoleKwoty id="ma-zakup" wartosc={f.zakup} waluta={f.waluta} ustawWalute={(w) => zmien({ waluta: w })} ustaw={(v) => zmien({ zakup: v })} /></Pole>
           <Pole id="ma-transport" etykieta="Transport"><PoleKwoty id="ma-transport" wartosc={f.transport} waluta={f.waluta} ustaw={(v) => zmien({ transport: v })} /></Pole>
           <div className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-sm font-medium">Razem z transportem</span>
             <span className="text-base font-semibold tabular-nums">{razem === null ? "—" : kw(razem, f.waluta)}</span>
           </div>
           <div className="sm:col-span-2"><Rynek f={f} zSkanu={zSkanu} kurs={kurs} pokaz={ustawOferty} /></div>
-          <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.waluta} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
+          <Pole id="ma-docelowa" etykieta="Cena, za którą chcę sprzedać" className="sm:col-span-2"><PoleKwoty id="ma-docelowa" wartosc={f.docelowa} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ docelowa: v })} /></Pole>
           {f.status === "sprzedane" && (
             <>
-              <Pole id="ma-sprzedaz" etykieta="Cena sprzedaży"><PoleKwoty id="ma-sprzedaz" wartosc={f.sprzedaz} waluta={f.waluta} ustaw={(v) => zmien({ sprzedaz: v })} /></Pole>
+              <Pole id="ma-sprzedaz" etykieta="Cena sprzedaży"><PoleKwoty id="ma-sprzedaz" wartosc={f.sprzedaz} waluta={f.walutaSprzedazy} ustawWalute={(w) => zmien({ walutaSprzedazy: w })} ustaw={(v) => zmien({ sprzedaz: v })} /></Pole>
               <Pole id="ma-sprzedaz-data" etykieta="Data sprzedaży"><PoleDaty id="ma-sprzedaz-data" iso={f.sprzedaz_data} ustaw={(v) => zmien({ sprzedaz_data: v })} /></Pole>
             </>
           )}
@@ -489,24 +491,24 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, zdjecia, ad
         </DialogContent>
       </Dialog>
 
-      <OknoAuta auto={oferty} waluta={f.waluta === "EUR" ? "eur" : "pln"} kurs={kurs} zamknij={() => ustawOferty(null)} widziany={() => {}} bezZakupu />
+      <OknoAuta auto={oferty} waluta={f.walutaSprzedazy === "EUR" ? "eur" : "pln"} kurs={kurs} zamknij={() => ustawOferty(null)} widziany={() => {}} bezZakupu />
     </>
   )
 }
 
-// Porównanie z rynkiem: dla auta z nocnego skanu Auto1 średnia 1–5 najtańszych ofert; dla każdego auta link do Otomoto.
+// Porównanie z rynkiem (w walucie sprzedaży): dla auta z nocnego skanu Auto1 średnia 1–5 najtańszych ofert; dla każdego auta link do Otomoto.
 function Rynek({ f, zSkanu, kurs, pokaz }: { f: Formularz; zSkanu: Wiersz | undefined; kurs: number; pokaz: (r: Wiersz) => void }) {
   if (!f.marka || !f.model) return <p className="rounded-md border px-3 py-2.5 text-sm text-muted-foreground">Porównanie z rynkiem pojawi się, gdy wybierzesz markę i model.</p>
   const rok = Number(f.rok) || null
   const km = Number(f.przebieg) || null
-  const srednia = zSkanu ? (f.waluta === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? (zSkanu.o_eur === null ? null : zSkanu.o_eur * kurs)) : null
+  const srednia = zSkanu ? (f.walutaSprzedazy === "EUR" ? zSkanu.o_eur : zSkanu.o_pln ?? (zSkanu.o_eur === null ? null : zSkanu.o_eur * kurs)) : null
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border px-3 py-2.5">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-sm font-medium">Rynek</span>
         {srednia !== null ? (
           <>
-            <span className="font-semibold tabular-nums">Średnia {zSkanu!.compared ?? ""} najtańszych: {kw(Math.round(srednia), f.waluta)}</span>
+            <span className="font-semibold tabular-nums">Średnia {zSkanu!.compared ?? ""} najtańszych: {kw(Math.round(srednia), f.walutaSprzedazy)}</span>
             <span className="text-xs text-muted-foreground">z nocnego skanu, rocznik ±2, przebieg do +40.000 km</span>
           </>
         ) : (
@@ -625,73 +627,146 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
   zmienZdjecia: (zmienione: Zdjecie[], usuniete: string[]) => void; wgraj: (r: Rodzaj, pliki: File[]) => Promise<void>
 }) {
   const [grupa, ustawGrupe] = React.useState<Rodzaj>(() => RODZAJE.find(([r]) => zdjecia.some((z) => z.rodzaj === r))?.[0] ?? "sprzedawca")
-  const [edycja, ustawEdycje] = React.useState(false)
   const [nad, ustawNad] = React.useState(false)
   const [duze, ustawDuze] = React.useState<Zdjecie | null>(null)
   const [doUsuniecia, ustawDoUsuniecia] = React.useState<string | null>(null)
   const [kolejka, ustawKolejke] = React.useState<string[] | null>(null) // kolejność w trakcie przeciągania
+  const [nadGrupa, ustawNadGrupa] = React.useState<Rodzaj | null>(null) // zakładka, nad którą jest przeciągane zdjęcie
+  const [ciagniete, ustawCiagniete] = React.useState<string | null>(null)
+  const siatka = React.useRef<HTMLDivElement>(null)
+  const ciagnie = React.useRef(false)
+  const poCiagnieciu = React.useRef(false) // puszczenie zdjęcia nie ma go powiększać
+  const zapisy = React.useRef<Promise<unknown>>(Promise.resolve())
   const plik = React.useRef<HTMLInputElement>(null)
   const lista = zdjecia.filter((z) => z.rodzaj === grupa).sort(poKolei)
-  const widok = kolejka ? kolejka.map((id) => lista.find((z) => z.id === id)!).filter(Boolean) : lista
+  const widok = kolejka ? [...kolejka.flatMap((id) => lista.find((z) => z.id === id) ?? []), ...lista.filter((z) => !kolejka.includes(z.id))] : lista
 
-  const zapisz = async (zmiany: { id: string; z: Partial<Zdjecie> }[]) => {
-    try {
-      zmienZdjecia(await Promise.all(zmiany.map((x) => zmienZdjecie(x.id, x.z))), [])
-    } catch {
-      toast.error("Nie udało się zapisać.")
-    }
+  // Zmiana widać od razu; do bazy zapisy idą po kolei, żeby szybkie przestawianie się nie pomieszało.
+  const zapisz = (zmiany: { id: string; z: Partial<Zdjecie> }[]) => {
+    const stare = zmiany.flatMap((x) => zdjecia.find((y) => y.id === x.id) ?? [])
+    zmienZdjecia(stare.map((x) => ({ ...x, ...zmiany.find((y) => y.id === x.id)!.z })), [])
+    zapisy.current = zapisy.current.then(() => Promise.all(zmiany.map((x) => zmienZdjecie(x.id, x.z)))).catch(() => {
+      zmienZdjecia(stare, [])
+      toast.error("Nie udało się zapisać kolejności. Spróbuj jeszcze raz.")
+    })
   }
   const wrzuc = (pliki: FileList | File[] | null | undefined) => {
     const obrazy = [...(pliki ?? [])].filter((p) => p.type.startsWith("image/"))
     if (obrazy.length) wgraj(grupa, obrazy)
   }
 
-  // Przeciąganie palcem albo myszką w trybie Edytuj; kolejność zapisuje się po puszczeniu.
-  const ciagnij = (e: React.PointerEvent, z: Zdjecie) => {
-    if ((e.target as HTMLElement).closest("button,select")) return
-    e.preventDefault()
-    const start = lista.findIndex((x) => x.id === z.id)
-    let ids = lista.map((x) => x.id)
+  // W trakcie przeciągania palcem okno się nie przewija (React nie pozwala tego zatrzymać zwykłym onTouchMove).
+  const saZdjecia = lista.length > 0
+  React.useEffect(() => {
+    const el = siatka.current
+    if (!el) return
+    const blokuj = (e: TouchEvent) => { if (ciagnie.current) e.preventDefault() }
+    el.addEventListener("touchmove", blokuj, { passive: false })
+    return () => el.removeEventListener("touchmove", blokuj)
+  }, [saZdjecia])
+
+  // Przeciąganie: przytrzymaj zdjęcie (palec) albo złap i rusz (myszka). Puszczone na zakładce trafia do tej grupy.
+  const zlap = (e: React.PointerEvent, z: Zdjecie) => {
+    if (e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest("button")) return
+    poCiagnieciu.current = false
     const kafel = e.currentTarget as HTMLElement
-    const r = kafel.getBoundingClientRect()
-    const duch = kafel.cloneNode(true) as HTMLElement
-    Object.assign(duch.style, { position: "fixed", width: r.width + "px", height: r.height + "px", pointerEvents: "none", zIndex: "100", opacity: "0.9", boxShadow: "0 10px 30px rgb(0 0 0 / .35)", left: r.left + "px", top: r.top + "px" })
-    document.body.appendChild(duch)
-    const dx = e.clientX - r.left, dy = e.clientY - r.top
-    ustawKolejke(ids)
-    const ruch = (ev: PointerEvent) => {
-      duch.style.left = ev.clientX - dx + "px"
-      duch.style.top = ev.clientY - dy + "px"
-      const pod = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-zdjecie]")?.dataset.zdjecie
-      if (pod && pod !== z.id) {
-        const a = ids.indexOf(z.id), b = ids.indexOf(pod)
-        ids = [...ids]; ids.splice(a, 1); ids.splice(b, 0, z.id)
+    const okno = kafel.closest<HTMLElement>("#okno-mojego-auta")
+    const mysz = e.pointerType === "mouse"
+    const x0 = e.clientX, y0 = e.clientY
+    let x = x0, y = y0
+    let ids = lista.map((v) => v.id)
+    const start = ids.indexOf(z.id)
+    let cel: Rodzaj | null = null
+    let duch: HTMLElement | null = null
+    let dx = 0, dy = 0, klatka = 0
+
+    const rysuj = () => {
+      if (!duch) return
+      duch.style.left = x - dx + "px"
+      duch.style.top = y - dy + "px"
+      const pod = document.elementFromPoint(x, y) as HTMLElement | null
+      const zakladka = (pod?.closest<HTMLElement>("[data-grupa]")?.dataset.grupa ?? null) as Rodzaj | null
+      cel = zakladka === z.rodzaj ? null : zakladka
+      ustawNadGrupa(cel)
+      const nadZdjeciem = pod?.closest<HTMLElement>("[data-zdjecie]")?.dataset.zdjecie
+      if (nadZdjeciem && nadZdjeciem !== z.id && ids.includes(nadZdjeciem)) {
+        const na = ids.indexOf(nadZdjeciem)
+        ids = ids.filter((v) => v !== z.id)
+        ids.splice(na, 0, z.id)
         ustawKolejke(ids)
       }
     }
-    const koniec = () => {
-      duch.remove()
-      removeEventListener("pointermove", ruch); removeEventListener("pointerup", koniec); removeEventListener("pointercancel", koniec)
-      const na = ids.indexOf(z.id)
-      ustawKolejke(null)
-      if (na !== start) zapisz(przesun(lista, start, na).map((x) => ({ id: x.id, z: { kolejnosc: x.kolejnosc } })))
+    // Przy górnej i dolnej krawędzi okno samo się przewija, żeby dało się przenieść zdjęcie dalej.
+    const przewijaj = () => {
+      if (okno) {
+        const o = okno.getBoundingClientRect()
+        const skok = y < o.top + 60 ? -10 : y > o.bottom - 110 ? 10 : 0
+        const przed = okno.scrollTop
+        if (skok) okno.scrollTop += skok
+        if (okno.scrollTop !== przed) rysuj()
+      }
+      klatka = requestAnimationFrame(przewijaj)
     }
-    addEventListener("pointermove", ruch); addEventListener("pointerup", koniec); addEventListener("pointercancel", koniec)
+    const zacznij = () => {
+      clearTimeout(czas)
+      const r = kafel.getBoundingClientRect()
+      dx = x0 - r.left; dy = y0 - r.top
+      duch = kafel.cloneNode(true) as HTMLElement
+      duch.removeAttribute("data-zdjecie")
+      Object.assign(duch.style, { position: "fixed", width: r.width + "px", height: r.height + "px", pointerEvents: "none", zIndex: "100", opacity: "0.95", boxShadow: "0 10px 30px rgb(0 0 0 / .35)", transform: "scale(1.05)" })
+      document.body.appendChild(duch)
+      ciagnie.current = true
+      poCiagnieciu.current = true
+      ustawDoUsuniecia(null)
+      ustawKolejke(ids)
+      ustawCiagniete(z.id)
+      rysuj()
+      klatka = requestAnimationFrame(przewijaj)
+    }
+    const czas = setTimeout(zacznij, mysz ? 200 : 300)
+    const ruch = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
+      x = ev.clientX; y = ev.clientY
+      if (duch) return rysuj()
+      if (Math.hypot(x - x0, y - y0) < 6) return
+      if (mysz) zacznij()
+      else sprzataj() // palec ruszył przed przytrzymaniem: to zwykłe przewijanie
+    }
+    const sprzataj = () => {
+      clearTimeout(czas)
+      cancelAnimationFrame(klatka)
+      duch?.remove()
+      ciagnie.current = false
+      removeEventListener("pointermove", ruch); removeEventListener("pointerup", pusc); removeEventListener("pointercancel", przerwij)
+      ustawKolejke(null); ustawCiagniete(null); ustawNadGrupa(null)
+    }
+    const przerwij = (ev: PointerEvent) => { if (ev.pointerId === e.pointerId) sprzataj() }
+    const pusc = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return
+      const przeciagane = !!duch
+      sprzataj()
+      if (!przeciagane) return
+      if (cel) return zapisz([{ id: z.id, z: { rodzaj: cel, kolejnosc: nastepnyNumer(zdjecia, z.auto_id, cel) } }])
+      // Zdjęcia dograne w trakcie przeciągania zostają za tymi, które były.
+      const na = ids.indexOf(z.id)
+      if (na !== start) zapisz(przesun(lista, start, na).map((v) => ({ id: v.id, z: { kolejnosc: v.kolejnosc } })))
+    }
+    addEventListener("pointermove", ruch); addEventListener("pointerup", pusc); addEventListener("pointercancel", przerwij)
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div role="tablist" className="grid grid-cols-3 gap-1 rounded-lg border bg-muted p-1">
         {RODZAJE.map(([r, t]) => (
-          <button key={r} role="tab" type="button" aria-selected={r === grupa} onClick={() => { ustawGrupe(r); ustawEdycje(false); ustawDoUsuniecia(null) }}
-            className={cn("flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm text-muted-foreground", r === grupa && "bg-background font-medium text-foreground shadow-sm")}>
+          <button key={r} role="tab" type="button" aria-selected={r === grupa} onClick={() => { ustawGrupe(r); ustawDoUsuniecia(null) }} data-grupa={r}
+            className={cn("flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm text-muted-foreground", r === grupa && "bg-background font-medium text-foreground shadow-sm", r === nadGrupa && "ring-2 ring-primary")}>
             {t}<span className="text-xs tabular-nums text-muted-foreground">{zdjecia.filter((z) => z.rodzaj === r).length}</span>
           </button>
         ))}
       </div>
       <p className="-mt-2 text-sm text-muted-foreground">{{ sprzedawca: "Zdjęcia z aukcji lub od sprzedawcy.", moje: "Twoje zdjęcia, np. do ogłoszenia.", inne: "Wszystko inne." }[grupa]}</p>
 
-      <button type="button" disabled={!!wgrywanie} onClick={() => plik.current?.click()}
+      <button type="button" onClick={() => plik.current?.click()}
         onDragOver={(e) => { e.preventDefault(); ustawNad(true) }} onDragLeave={() => ustawNad(false)}
         onDrop={(e) => { e.preventDefault(); ustawNad(false); wrzuc(e.dataTransfer.files) }}
         className={cn("rounded-lg border-2 border-dashed px-4 py-6 text-center text-sm text-muted-foreground", nad && "border-primary text-foreground")}>
@@ -712,36 +787,24 @@ function Zdjecia({ nazwa, zdjecia, adresy, wgrywanie, zatrzymaj, zmienZdjecia, w
 
       {lista.length > 0 && (
         <>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm text-muted-foreground">{lista.length} {ile(lista.length)} · {edycja ? "przeciągnij, żeby ułożyć; × usuwa; pod zdjęciem zmienisz grupę" : "kliknij zdjęcie, żeby je powiększyć"}</span>
-            <Button size="sm" variant={edycja ? "default" : "outline"} onClick={() => { ustawEdycje(!edycja); ustawDoUsuniecia(null) }}>{edycja ? "Gotowe" : "Edytuj"}</Button>
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2">
+          <span className="text-sm text-muted-foreground">{lista.length} {ile(lista.length)} · przytrzymaj i przesuń, żeby ułożyć; przenieś na zakładkę, żeby zmienić grupę</span>
+          <div ref={siatka} className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2">
             {widok.map((z, i) => (
-              <div key={z.id} data-zdjecie={z.id} onPointerDown={edycja ? (e) => ciagnij(e, z) : undefined}
-                onClick={edycja ? undefined : () => ustawDuze(z)}
-                className={cn("relative aspect-[4/3] overflow-hidden rounded-md bg-muted", edycja ? "cursor-grab touch-none outline-2 -outline-offset-2 outline-dashed outline-ring" : "cursor-zoom-in", kolejka && "transition-none")}>
+              <div key={z.id} data-zdjecie={z.id} onPointerDown={(e) => zlap(e, z)} onContextMenu={(e) => e.preventDefault()}
+                onClick={() => { if (!poCiagnieciu.current) ustawDuze(z) }}
+                className={cn("relative aspect-[4/3] cursor-grab touch-manipulation overflow-hidden rounded-md bg-muted select-none [-webkit-touch-callout:none]", ciagniete === z.id && "opacity-30")}>
                 {czyPdf(z) ? <span className="flex size-full items-center justify-center text-xs">PDF</span>
                   : <img src={adresy[z.sciezka]} alt={`${nazwa}, zdjęcie ${i + 1}`} loading="lazy" draggable={false} className="pointer-events-none size-full object-cover" />}
                 <span className="absolute top-1 left-1 rounded bg-black/60 px-1.5 text-[11px] text-white tabular-nums">{i + 1}</span>
-                {edycja && (
-                  <>
-                    {doUsuniecia === z.id ? (
-                      <Button size="xs" variant="destructive" className="absolute top-1 right-1" onClick={async () => {
-                        try { await usunZdjecie(z); zmienZdjecia([], [z.id]) } catch { toast.error("Nie udało się usunąć zdjęcia.") }
-                        ustawDoUsuniecia(null)
-                      }}>Usuń</Button>
-                    ) : (
-                      <button type="button" aria-label="Usuń zdjęcie" onClick={() => ustawDoUsuniecia(z.id)}
-                        className="absolute top-1 right-1 flex size-7 items-center justify-center rounded-full bg-black/70 text-white"><XIcon className="size-4" /></button>
-                    )}
-                    <select aria-label="Grupa zdjęcia" value={z.rodzaj} onChange={(e) => {
-                      const r = e.target.value as Rodzaj
-                      zapisz([{ id: z.id, z: { rodzaj: r, kolejnosc: zdjecia.filter((x) => x.rodzaj === r).length } }])
-                    }} className="absolute right-1 bottom-1 left-1 h-7 rounded bg-black/70 px-1 text-xs text-white">
-                      {RODZAJE.map(([r, t]) => <option key={r} value={r}>{t}</option>)}
-                    </select>
-                  </>
+                {doUsuniecia === z.id ? (
+                  <Button size="xs" variant="destructive" className="absolute top-1 right-1 bg-destructive text-white hover:bg-destructive/90" onClick={async (e) => {
+                    e.stopPropagation()
+                    try { await usunZdjecie(z); zmienZdjecia([], [z.id]) } catch { toast.error("Nie udało się usunąć zdjęcia.") }
+                    ustawDoUsuniecia(null)
+                  }}>Usuń</Button>
+                ) : (
+                  <button type="button" aria-label="Usuń zdjęcie" onClick={(e) => { e.stopPropagation(); ustawDoUsuniecia(z.id) }}
+                    className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><XIcon className="size-3.5" /></button>
                 )}
               </div>
             ))}

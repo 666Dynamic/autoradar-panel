@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { linkOtomoto } from "@/lib/marki"
-import { kwotaLiczba, kwotaTekst, przelicz, przesun, rachunek, zPolskiej, type MojeAuto, type Zdjecie } from "@/lib/moje-auta"
+import { kwotaLiczba, kwotaTekst, nastepnyNumer, przelicz, przesun, rachunek, zPolskiej, type MojeAuto, type Zdjecie } from "@/lib/moje-auta"
 import { linkiSprawdzenia } from "@/lib/sprawdz"
 import { rozpoznajVin } from "@/lib/vin"
 
@@ -9,7 +9,7 @@ const auto = (z: Partial<MojeAuto> = {}): MojeAuto => ({
   id: "a", utworzono: "", zmieniono: "", status: "kupione", nazwa: "Audi", rok: 2019, vin: null, przebieg_km: null,
   marka: null, model: null, rej_miesiac: null, rej_rok: null, paliwo: null, skrzynia: null, moc_km: null, wlasciciele: null,
   zrodlo: "auto1", zrodlo_id: null, link: null, ogloszenie: null, zakup_kwota: 10000, zakup_waluta: "EUR", zakup_data: null, przyjazd_data: null,
-  transport_kwota: null, wystawienie_kwota: null, min_zysk_kwota: null, sprzedaz_waluta: "EUR", sprzedaz_kwota: null, sprzedaz_data: null,
+  transport_kwota: null, wystawienie_data: null, wystawienie_kwota: null, min_zysk_kwota: null, sprzedaz_waluta: "EUR", sprzedaz_kwota: null, sprzedaz_data: null,
   notatka: "", lakier: "", szkody: [], lista: {}, ...z,
 })
 
@@ -40,6 +40,14 @@ describe("Moje auta: rachunki", () => {
     expect(r.zakonczone).toBe(true)
   })
 
+  it("zakup w euro, sprzedaż w złotych (i odwrotnie)", () => {
+    const a = { sprzedaz_waluta: "PLN" as const, wystawienie_kwota: 55900, transport_kwota: 500 }
+    expect(rachunek(auto(a), 4.3, "PLN").zysk).toBeCloseTo(55900 - 10500 * 4.3)
+    expect(rachunek(auto(a), 4.3, "EUR").zysk).toBeCloseTo(13000 - 10500)
+    expect(rachunek(auto({ ...a, sprzedaz_kwota: 51600 }), 4.3, "EUR").zysk).toBeCloseTo(12000 - 10500)
+    expect(rachunek(auto({ zakup_waluta: "PLN", zakup_kwota: 43000, wystawienie_kwota: 13000 }), 4.3, "EUR").zysk).toBeCloseTo(3000)
+  })
+
   it("bez ceny zakupu nie ma kosztu całkowitego ani zysku", () => {
     const r = rachunek(auto({ zakup_kwota: null, wystawienie_kwota: 5000, transport_kwota: 100 }), 4.3, "EUR")
     expect(r.razem).toBeNull()
@@ -51,6 +59,16 @@ describe("Moje auta: rachunki", () => {
     const lista = [z("a", 0), z("b", 1), z("c", 2), z("d", 3)]
     expect(przesun(lista, 2, 0)).toEqual([{ id: "c", kolejnosc: 0 }, { id: "a", kolejnosc: 1 }, { id: "b", kolejnosc: 2 }])
     expect(przesun(lista, 0, 0)).toEqual([])
+    // dziura po zdjęciu 1, które jeszcze się wgrywa, zostaje dla niego
+    expect(przesun([z("a", 0), z("c", 2), z("d", 3)], 2, 0)).toEqual([{ id: "d", kolejnosc: 0 }, { id: "a", kolejnosc: 2 }, { id: "c", kolejnosc: 3 }])
+    // powtórzone numery (stary błąd) rozchodzą się przy pierwszym przesunięciu
+    expect(przesun([z("a", 0), z("b", 0), z("c", 1)], 0, 1)).toEqual([{ id: "a", kolejnosc: 1 }, { id: "c", kolejnosc: 2 }])
+  })
+
+  it("nowe zdjęcia dostają numery za ostatnim w swojej grupie, także po usunięciu ze środka", () => {
+    const z = (id: string, kolejnosc: number, rodzaj: Zdjecie["rodzaj"] = "moje", auto_id = "a"): Zdjecie => ({ id, auto_id, sciezka: id, rodzaj, opis: "", kolejnosc })
+    expect(nastepnyNumer([], "a", "moje")).toBe(0)
+    expect(nastepnyNumer([z("a", 0), z("c", 9), z("x", 30, "inne"), z("y", 40, "moje", "b")], "a", "moje")).toBe(10)
   })
 })
 

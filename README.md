@@ -72,10 +72,10 @@ Plik `src/components/okno-mojego-auta.tsx`. Jedno okno na „Dodaj auto” i na 
   - Skąd auto: Auto1 / Inna aukcja / Handlarz / komis / Prywatnie / Inne. Przy Auto1 pole „Numer Auto1” wypełnia dane z nocnego skanu.
   - VIN rozpoznawany za darmo, bez serwisów (`src/lib/vin.ts`): marka zawsze, model i rocznik dla grupy VW, model dla Mercedesa. Gdy kod pasuje do dwóch modeli, są przyciski wyboru.
   - Marka i model z listy z wyszukiwaniem (`src/lib/marki.ts`), reszta z list. Moc i przebieg wpisuje się cyframi, kropki dochodzą same.
-  - Daty: wpis „8.11” albo kalendarz z wyborem miesiąca i roku.
-  - Ceny w jednej walucie auta (przełącznik €/zł), z groszami: zakup, transport, razem, Rynek (średnia najtańszych ofert ze skanu i link do Otomoto), cena, za którą chcę sprzedać, link do ogłoszenia.
+  - Daty (zakup, przyjazd, wystawienie, po sprzedaży też sprzedaż): wpis „8.11” albo kalendarz z wyborem miesiąca i roku.
+  - Ceny z groszami, €/zł wybierane w polu: zakup (w tej walucie są też transport, razem i szkody) i osobno sprzedaż (wystawienie i sprzedaż). Zysk na liście liczy się kursem nocnego skanu. Pola: zakup, transport, razem, Rynek (średnia najtańszych ofert ze skanu i link do Otomoto), cena, za którą chcę sprzedać, link do ogłoszenia.
 - **2. Stan:** szkody (opis, kwota, opcjonalne zdjęcie), lakier, notatki.
-- **3. Zdjęcia:** grupy Sprzedawca / Moje / Inne, dowolna liczba. Kliknięcie powiększa. „Edytuj”: przeciąganie zmienia kolejność, × usuwa, lista pod zdjęciem zmienia grupę. Nowe auto zapisuje się samo przy pierwszym zdjęciu.
+- **3. Zdjęcia:** grupy Sprzedawca / Moje / Inne, dowolna liczba. Kliknięcie powiększa, przytrzymanie i przesunięcie zmienia kolejność, upuszczenie na zakładce zmienia grupę, × usuwa (z potwierdzeniem). Nowe zdjęcia idą zawsze za ostatnie w grupie; kolejną porcję można dorzucić w trakcie wgrywania. Nowe auto zapisuje się samo przy pierwszym zdjęciu.
 - **Kosz** w stopce usuwa auto ze zdjęciami (z potwierdzeniem).
 - Okno ofert otwarte z „Rynku” nie ma „Kupiłem” (`bezZakupu`), żeby nie dodać auta drugi raz.
 - Migracja `20261110120000_dodaj_auto_3_kroki.sql`: stare koszty przeszły do „Transport” i do szkód (tylko w walucie auta); tabela `koszty` zostaje jako zapis historyczny.

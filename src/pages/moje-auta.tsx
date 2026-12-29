@@ -14,7 +14,7 @@ import { pieniadze } from "@/lib/auta"
 import type { Dane } from "@/lib/dane"
 import { ZRODLA } from "@/lib/marki"
 import {
-  adresyZdjec, czyPdf, dataLabel, dniOd, doOtwarcia, NAZWA_STATUSU, oczekujaceZdjecia, pamietanaWaluta, pobierzWszystko, poKolei,
+  adresyZdjec, czyPdf, dataLabel, dniOd, doOtwarcia, NAZWA_STATUSU, nastepnyNumer, oczekujaceZdjecia, pamietanaWaluta, pobierzWszystko, poKolei,
   przeniesStare, rachunek, stareAuta, STATUSY, wgraj, zapamietajWalute, type MojeAuto, type Rodzaj, type Wal, type Zdjecie,
 } from "@/lib/moje-auta"
 import { pobierzZdjecie } from "@/lib/paczka"
@@ -45,29 +45,29 @@ export function MojeAuta({ dane }: { dane: Dane }) {
   const [stare, ustawStare] = React.useState(() => stareAuta().length)
   const [wgrywanie, ustawWgrywanie] = React.useState<Wgrywanie | null>(null)
   const [nowyId, ustawNowyId] = React.useState<string | null>(null) // nowe auto zapisane w trakcie (np. przy pierwszym zdjęciu)
-  const stop = React.useRef(false)
+  const stop = React.useRef(0) // rośnie przy „Zatrzymaj”: kończy wgrywanie i wszystko, co czeka w kolejce
+  const zdjeciaTeraz = React.useRef<Zdjecie[]>([]) // zawsze aktualne, także między odświeżeniami ekranu (numery nowych zdjęć)
+  const kolejka = React.useRef<Promise<unknown>>(Promise.resolve())
   const wTelefonie = useIsMobile()
   const ustawWalute = (w: Wal) => { ustawWaluteStan(w); zapamietajWalute(KLUCZ_WIDOKU, w) }
 
   const zmienZdjecia = React.useCallback((zmienione: Zdjecie[], usuniete: string[]) => {
-    ustawZdjecia((z) => {
-      const nowe = new Map(zmienione.map((x) => [x.id, x]))
-      return [...z.filter((x) => !usuniete.includes(x.id) && !nowe.has(x.id)), ...nowe.values()]
-    })
+    const nowe = new Map(zmienione.map((x) => [x.id, x]))
+    zdjeciaTeraz.current = [...zdjeciaTeraz.current.filter((x) => !usuniete.includes(x.id) && !nowe.has(x.id)), ...nowe.values()]
+    ustawZdjecia(zdjeciaTeraz.current)
   }, [])
 
   // Wgrywanie w tle, po kilka plików naraz; „Zatrzymaj” kończy po plikach, które już idą.
-  const wgrajDo = React.useCallback(async (autoId: string, rodzaj: Rodzaj, zadania: (File | string)[]): Promise<Zdjecie[]> => {
+  // Kolejna porcja czeka na poprzednią i idzie za jej ostatnim zdjęciem.
+  const wgrajPorcje = React.useCallback(async (autoId: string, rodzaj: Rodzaj, zadania: (File | string)[], nrStopu: number): Promise<Zdjecie[]> => {
     const wgrane: Zdjecie[] = []
-    if (!zadania.length) return wgrane
-    stop.current = false
-    let poczatek = 0
-    ustawZdjecia((z) => { poczatek = z.filter((x) => x.auto_id === autoId && x.rodzaj === rodzaj).length; return z })
+    if (!zadania.length || stop.current !== nrStopu) return wgrane
+    const poczatek = nastepnyNumer(zdjeciaTeraz.current, autoId, rodzaj)
     const stan = { autoId, rodzaj, gotowe: 0, razem: zadania.length, bledy: 0 }
     ustawWgrywanie({ ...stan })
     let nastepne = 0
     const robotnik = async () => {
-      while (nastepne < zadania.length && !stop.current) {
+      while (nastepne < zadania.length && stop.current === nrStopu) {
         const n = nastepne++
         const z = zadania[n]
         try {
@@ -85,16 +85,23 @@ export function MojeAuta({ dane }: { dane: Dane }) {
     }
     await Promise.all(Array.from({ length: NARAZ }, robotnik))
     ustawWgrywanie(null)
-    if (stop.current) toast(`Zatrzymano: wgrane ${stan.gotowe - stan.bledy} z ${stan.razem}.`)
+    if (stop.current !== nrStopu) toast(`Zatrzymano: wgrane ${stan.gotowe - stan.bledy} z ${stan.razem}.`)
     else if (stan.bledy) toast.error(`Nie udało się wgrać ${stan.bledy} z ${stan.razem} plików.`)
     return wgrane
   }, [zmienZdjecia])
+  const wgrajDo = React.useCallback((autoId: string, rodzaj: Rodzaj, zadania: (File | string)[]): Promise<Zdjecie[]> => {
+    const nrStopu = stop.current
+    const porcja = kolejka.current.then(() => wgrajPorcje(autoId, rodzaj, zadania, nrStopu))
+    kolejka.current = porcja.catch(() => {})
+    return porcja
+  }, [wgrajPorcje])
 
   React.useEffect(() => {
     let aktywne = true
     pobierzWszystko().then(async (w) => {
       if (!aktywne) return
       ustawAuta(w.auta)
+      zdjeciaTeraz.current = w.zdjecia
       ustawZdjecia(w.zdjecia)
       const id = doOtwarcia()
       if (id && w.auta.some((a) => a.id === id)) {
@@ -243,7 +250,7 @@ export function MojeAuta({ dane }: { dane: Dane }) {
           adresy={adresy}
           wgrywanie={wgrywanie}
           wgrajDo={wgrajDo}
-          zatrzymaj={() => { stop.current = true }}
+          zatrzymaj={() => { stop.current++ }}
           zmienZdjecia={zmienZdjecia}
           zapisane={(a, czyNowe) => {
             ustawAuta((l) => (czyNowe ? [a, ...l!] : l!.map((x) => (x.id === a.id ? a : x))))

@@ -19,7 +19,7 @@ def pobierz(sciezka, dane=None):
         return r.read()
 
 os.makedirs(os.path.join(cel, 'pliki'), exist_ok=True)
-for t in ('moje_auta', 'koszty', 'zdjecia'):
+for t in ('moje_auta', 'koszty', 'zdjecia', 'ceny'):
     with open(os.path.join(cel, f'{t}.json'), 'wb') as f:
         f.write(pobierz(f'/rest/v1/{t}?select=*'))
 zdjecia = json.loads(open(os.path.join(cel, 'zdjecia.json'), 'rb').read())

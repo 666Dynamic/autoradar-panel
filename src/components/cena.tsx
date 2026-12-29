@@ -1,12 +1,12 @@
 // Zakładka „Cena” w Moich autach: podpowiedź, miejsce na Otomoto i historia ceny. Składana z tych samych części co reszta karty.
 import * as React from "react"
 
-import { Lista } from "@/components/liczby"
+import { Liczba } from "@/components/liczby"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { pieniadze } from "@/lib/auta"
-import { cenaNaPiatke, podpowiedzCeny, type WpisCeny } from "@/lib/cena"
+import { podpowiedzCeny, type WpisCeny } from "@/lib/cena"
 import { dataLabel, dniOd, historiaCeny, przelicz, rachunek, type MojeAuto } from "@/lib/moje-auta"
 
 const kwota = (n: number, w: WpisCeny["waluta"]) => pieniadze(n, w === "EUR" ? "eur" : "pln")
@@ -24,13 +24,11 @@ export function Cena({ a, kurs, zmienCene }: { a: MojeAuto; kurs: number; zmienC
 
   const o = a.status === "na_sprzedaz" ? a.otomoto : null
   const bezZmian = dniOd(historia.at(-1)?.od ?? a.wystawienie_data, null)
-  const p = o && podpowiedzCeny(o, bezZmian ?? 0, rachunek(a, kurs, "PLN").razem)
-  const cel = o && cenaNaPiatke(o)
-  const dwie = (n: number | null) => (n === null ? "—" : (
-    <span className="inline-flex flex-wrap items-baseline justify-end gap-x-2">
-      <span>{kwota(n, "PLN")}</span><span className="text-xs text-muted-foreground">{kwota(przelicz(n, "PLN", "EUR", kurs)!, "EUR")}</span>
-    </span>
-  ))
+  // Cena zmieniona po ostatnim sprawdzeniu: miejsce i podpowiedź dotyczą jeszcze starej.
+  const nowa = !!o && a.sprzedaz_waluta === "PLN" && a.wystawienie_kwota !== null && a.wystawienie_kwota !== o.cena
+  const p = o && (nowa ? { tytul: "Masz nową cenę", opis: "Nowe miejsce na Otomoto pojawi się po najbliższym porannym sprawdzeniu." } : podpowiedzCeny(o, bezZmian ?? 0, rachunek(a, kurs, "PLN").razem))
+  const cena = a.wystawienie_kwota
+  const inna = a.sprzedaz_waluta === "PLN" ? "EUR" : "PLN"
   const wiersze = historia.map((h, i) => {
     const przed = historia[i - 1]
     return { ...h, zmiana: !przed ? "wystawione" : przed.waluta !== h.waluta ? "—" : (h.kwota > przed.kwota ? "+" : "") + kwota(h.kwota - przed.kwota, h.waluta) }
@@ -43,12 +41,11 @@ export function Cena({ a, kurs, zmienCene }: { a: MojeAuto; kurs: number; zmienC
           ? "Miejsce na Otomoto pojawi się po najbliższym porannym sprawdzeniu. Auto musi mieć rocznik, przebieg, moc, paliwo, skrzynię i cenę."
           : "Miejsce na Otomoto sprawdzamy dla aut ze statusem „Na sprzedaż”."}</AlertDescription>
       </Alert>
-      {o && (
-        <Lista tytul="Na Otomoto" wiersze={[
-          ["Twoja cena", dwie(o.cena)], ["Miejsce od najtańszego", `${o.miejsce} z ${o.razem}`],
-          ...(cel ? [["Cena na pierwszą piątkę", dwie(cel)] as [string, React.ReactNode]] : []),
-          ["Najtańsze podobne", dwie(o.najtansze)], ["Średnia 5 najtańszych", dwie(o.srednia5)], ["Sprawdzone", dataLabel(o.sprawdzone)],
-        ]} />
+      {o && cena !== null && (
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <Liczba tytul="Twoja cena" glowna={kwota(cena, a.sprzedaz_waluta)} mala={kwota(przelicz(cena, a.sprzedaz_waluta, inna, kurs)!, inna)} />
+          <Liczba tytul="Miejsce od najtańszego" glowna={`${o.miejsce} z ${o.razem}`} mala={`${nowa ? "przy starej cenie, " : ""}${dataLabel(o.sprawdzone)}`} />
+        </div>
       )}
       {wiersze.length > 0 && (
         <div className="rounded-lg border">

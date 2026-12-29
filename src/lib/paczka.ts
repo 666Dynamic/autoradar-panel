@@ -4,6 +4,7 @@ import { dodatki, hpLabel, kmLabel, litersLabel, offersLabel, regLabel, specyfik
 import { doOgloszenia, type AutoDania } from "@/lib/dania"
 import { wczytajSzczegoly, type Szczegoly } from "@/lib/dane"
 import { ogloszenie, ogloszenieZAuto1 } from "@/lib/ogloszenia"
+import { pobierzZdjecieOtomoto } from "@/lib/otomoto"
 import { odczytajOferty } from "@/lib/pamiec"
 
 // Serwer zdjęć Auto1 nie pozwala stronie czytać plików, więc idą przez pośrednika worker.mjs.
@@ -37,7 +38,8 @@ async function lista(auta: Wiersz[], szczegoly: Record<string, Szczegoly>) {
 
 // Zdjęcia z Danii leżą na naszej stronie (github.io, otwarte dla przeglądarki); pośrednik przepuszcza tylko Auto1.
 export async function pobierzZdjecie(url: string): Promise<Blob> {
-  const odpowiedz = await fetch(url.startsWith(location.origin) || /\.github\.io\/|\.supabase\.co\/|\.olxcdn\.com\//.test(url) ? url : POSREDNIK + encodeURIComponent(url))
+  if (/^https:\/\/[a-z0-9.-]+\.olxcdn\.com\//.test(url)) return pobierzZdjecieOtomoto(url)
+  const odpowiedz = await fetch(url.startsWith(location.origin) || /\.github\.io\/|\.supabase\.co\//.test(url) ? url : POSREDNIK + encodeURIComponent(url))
   if (!odpowiedz.ok) throw new Error(String(odpowiedz.status))
   return odpowiedz.blob()
 }

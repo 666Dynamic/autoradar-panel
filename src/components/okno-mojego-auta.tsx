@@ -205,7 +205,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
       zmien({ ...pola, ...(o.cena !== null ? { docelowa: o.cena, walutaSprzedazy: o.waluta } : {}), ...(!auto ? { status: "na_sprzedaz" as Status, ...(f.zrodlo_id ? {} : { zrodlo: "inne" as const }) } : {}) })
       const zdj = zdjecia.length ? [] : o.zdjecia
       ustawZLinku(zdj)
-      ustawPobrane(`Dane z ogłoszenia są wpisane.${zdj.length ? ` Zdjęcia (${zdj.length}) dodadzą się po zapisaniu.` : ""}${auto ? "" : " Cenę zakupu i VIN wpisz sam."}`)
+      ustawPobrane(`Dane z ogłoszenia są wpisane.${zdj.length ? ` Zdjęcia (${zdj.length}) dodadzą się po zapisaniu.` : ""}${f.rej_rok ? "" : " Pierwszą rejestrację wpisz sam, Otomoto ukrywa jej datę."}${auto ? "" : " Cenę zakupu i VIN też."}`)
     } catch (e) {
       ustawPobrane((e as Error).message)
     } finally {

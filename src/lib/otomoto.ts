@@ -31,6 +31,13 @@ const BLEDY: Record<string, string> = {
   link: "To nie jest link do ogłoszenia auta na Otomoto.", brak: "Otomoto nie pokazuje tego ogłoszenia. Sprawdź, czy jest aktywne.",
   odmowa: "Otomoto odmówiło podania danych. Wpisz je ręcznie.", odczyt: "Nie udało się odczytać tego ogłoszenia. Wpisz dane ręcznie.",
 }
+// Serwer zdjęć Otomoto odmawia kodowi innych stron, więc zdjęcie też przychodzi przez funkcję.
+export async function pobierzZdjecieOtomoto(url: string): Promise<Blob> {
+  const { data, error } = await supabase.functions.invoke("ogloszenie", { body: { zdjecie: url } })
+  if (error || !(data instanceof Blob)) throw new Error("zdjęcie")
+  return new Blob([data], { type: "image/jpeg" })
+}
+
 export async function pobierzOgloszenie(link: string): Promise<Ogloszenie> {
   const { data, error } = await supabase.functions.invoke("ogloszenie", { body: { link } })
   if (error || !data) throw new Error("Nie udało się połączyć. Spróbuj jeszcze raz.")

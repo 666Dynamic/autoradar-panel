@@ -10,6 +10,10 @@ export function czystyLink(link: unknown): string | null {
   return m ? `https://www.otomoto.pl/osobowe/oferta/${m[1]}.html` : null
 }
 
+// Tylko zdjęcie ogłoszenia z serwera zdjęć Otomoto, żeby funkcja nie pobierała niczego innego.
+export const czysteZdjecie = (url: unknown): string | null =>
+  typeof url === "string" && /^https:\/\/[a-z0-9-]+\.apollo\.olxcdn\.com\/v1\/files\/[A-Za-z0-9_-][A-Za-z0-9._-]*\/image$/.test(url) ? url : null
+
 const ZNAKI: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'" }
 const bezHtml = (t: string) => t.replace(/<br\s*\/?>|<\/(p|li|div)>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&(nbsp|amp|lt|gt|quot|apos|#39);/g, (_, z) => ZNAKI[z])
   .split("\n").map((l) => l.trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim()
@@ -34,6 +38,6 @@ export function odczytaj(html: string, link: string): Ogloszenie | null {
     wystawione: /^\d{4}-\d{2}-\d{2}T/.test(data ?? "") ? new Date(data).toLocaleDateString("sv-SE", { timeZone: "Europe/Warsaw" }) : null,
     opis: bezHtml(String(a.description ?? "")),
     wyposazenie: (a.equipment ?? []).flatMap((g: Json) => (g.values ?? []).map((v: Json) => String(v.label))),
-    zdjecia: (a.images?.photos ?? []).map((z: Json) => String(z.url)).filter((u: string) => /^https:\/\/[a-z0-9.-]+\.olxcdn\.com\//.test(u)).slice(0, 60),
+    zdjecia: (a.images?.photos ?? []).map((z: Json) => String(z.url)).filter(czysteZdjecie).slice(0, 60),
   }
 }

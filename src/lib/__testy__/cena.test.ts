@@ -2,18 +2,19 @@ import { describe, expect, it } from "vitest"
 
 import { cenaNaPiatke, podpowiedzCeny, type WynikOtomoto } from "@/lib/cena"
 import { markaModel, zOgloszenia } from "@/lib/otomoto"
-import { czystyLink, odczytaj } from "../../../supabase/functions/ogloszenie/odczyt"
+import { czysteZdjecie, czystyLink, odczytaj } from "../../../supabase/functions/ogloszenie/odczyt"
 
 const o = (z: Partial<WynikOtomoto> = {}): WynikOtomoto => ({ cena: 49900, miejsce: 6, razem: 137, najtansze: 45900, piate: 49777, srednia5: 47655, widoczne: true, sprawdzone: "2026-12-29", ...z })
 const opis = (...x: Parameters<typeof podpowiedzCeny>) => podpowiedzCeny(...x).opis.replaceAll("\u00a0", " ")
 
 it("podpowiedź ceny", () => {
   expect(cenaNaPiatke(o())).toBe(49700)
-  expect(podpowiedzCeny(o(), 38, 40000).tytul).toBe("Rozważ obniżkę")
-  expect(opis(o(), 38, 40000)).toBe("Cena bez zmian od 38 dni. Za 49.700 zł, czyli 200 zł mniej, byłbyś w pierwszej piątce najtańszych. Zostałoby Ci 9.700 zł zysku.")
+  expect(podpowiedzCeny(o(), 38, 40000).tytul.replaceAll("\u00a0", " ")).toBe("Obniż do 49.700 zł")
+  expect(opis(o(), 38, 40000)).toBe("Cena stoi od 38 dni, a 200 zł mniej da Ci miejsce w pierwszej piątce najtańszych.")
   expect(opis(o(), 38, 50000)).toContain("Straciłbyś 300 zł.")
-  expect(opis(o({ miejsce: 1, razem: 1, piate: null }), 0, null)).toBe("Cena jest od dzisiaj. Nie ma teraz drugiego podobnego auta.")
+  expect(opis(o({ miejsce: 1, razem: 1, piate: null }), 0, null)).toBe("Nie ma teraz drugiego podobnego auta.")
   expect(podpowiedzCeny(o(), 13, null).tytul).toBe("Jeszcze poczekaj")
+  expect(opis(o(), 0, null)).toBe("Cena jest od dzisiaj. Za 49.700 zł byłbyś w pierwszej piątce najtańszych.")
   expect([1, 5].map((miejsce) => podpowiedzCeny(o({ miejsce }), 38, null).tytul)).toEqual(["Nie obniżaj", "Nie obniżaj"])
 })
 
@@ -30,6 +31,11 @@ describe("ogłoszenie z linku", () => {
   it("przyjmuje tylko link ogłoszenia auta", () => {
     expect(czystyLink(link + "?isPreview=1")).toBe(link)
     for (const zly of ["https://www.otomoto.pl/osobowe/audi", "http://www.otomoto.pl/osobowe/oferta/a-ID1.html", "https://otomoto.pl.zly.pl/osobowe/oferta/a-ID1.html", "https://zly.pl/https://www.otomoto.pl/osobowe/oferta/a-ID1.html", null]) expect(czystyLink(zly)).toBeNull()
+  })
+  it("przyjmuje tylko zdjęcie z serwera zdjęć", () => {
+    const z = "https://ireland.apollo.olxcdn.com/v1/files/a.b-c_d/image"
+    expect(czysteZdjecie(z)).toBe(z)
+    for (const zly of [z + "?x", z.replace("https", "http"), "https://zly.pl/v1/files/a/image", "https://ireland.apollo.olxcdn.com.zly.pl/v1/files/a/image", "https://ireland.apollo.olxcdn.com/v1/files/../image", null, 5]) expect(czysteZdjecie(zly)).toBeNull()
   })
   it("czyta dane i zamienia na nasze nazwy", () => {
     const x = odczytaj(strona(advert), link)!

@@ -4,6 +4,7 @@
 import type { Wiersz } from "@/lib/auta"
 import type { Szczegoly } from "@/lib/dane"
 import { markaZAuto1, paliwoZAuto1, skrzyniaZAuto1 } from "@/lib/marki"
+import type { WpisCeny, WynikOtomoto } from "@/lib/cena"
 import { zdjeciaAuta } from "@/lib/paczka"
 import { supabase } from "@/lib/supabase"
 
@@ -56,11 +57,12 @@ export type MojeAuto = {
   notatka: string
   lakier: string
   szkody: Szkoda[]
-  lista: Record<string, boolean>
+  lista: { wyposazenie?: string[] } // z ogłoszenia Otomoto
+  otomoto?: WynikOtomoto | null // miejsce na Otomoto, wpisuje serwer
 }
 // Szkoda bez waluty (stare zapisy) jest w zakup_waluta.
 export type Szkoda = { opis: string; kwota: number | null; waluta?: Wal; zdjecie?: string | null }
-export type NoweAuto = Partial<Omit<MojeAuto, "id" | "utworzono" | "zmieniono">> & { nazwa: string }
+export type NoweAuto = Partial<Omit<MojeAuto, "id" | "utworzono" | "zmieniono" | "otomoto">> & { nazwa: string }
 
 // Zdjęcia w trzech grupach.
 export const RODZAJE = [
@@ -193,6 +195,9 @@ export async function pobierzWszystko(): Promise<{ auta: MojeAuto[]; zdjecia: Zd
 
 export const dodajAuto = async (a: NoweAuto) => liczby(sprawdz(await supabase.from("moje_auta").insert(a).select().single()))
 export const zmienAuto = async (id: string, z: Partial<MojeAuto>) => liczby(sprawdz(await supabase.from("moje_auta").update(z).eq("id", id).select().single()))
+// Historia ceny wystawienia; zapisuje ją sama baza przy każdej zmianie ceny.
+export const historiaCeny = async (id: string): Promise<WpisCeny[]> =>
+  sprawdz<WpisCeny[]>(await supabase.from("ceny").select("od, kwota, waluta").eq("auto_id", id).order("od")).map((c) => ({ ...c, kwota: Number(c.kwota) }))
 export async function usunAuto(id: string, zdjecia: Zdjecie[]) {
   const sciezki = zdjecia.filter((z) => z.auto_id === id).map((z) => z.sciezka)
   if (sciezki.length) await supabase.storage.from("moje-auta").remove(sciezki)

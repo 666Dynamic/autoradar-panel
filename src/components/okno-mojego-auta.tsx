@@ -16,14 +16,15 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Wybor } from "@/components/wybor"
 import { pieniadze, przygotuj, type Wiersz } from "@/lib/auta"
-import type { DaneCeny } from "@/lib/cena"
 import type { Dane } from "@/lib/dane"
+import { linkOgloszenia, pobierzOgloszenie, zOgloszenia } from "@/lib/otomoto"
 import { ogloszenie, POLA_OGLOSZENIA, type Ogloszenie } from "@/lib/ogloszenia"
 import { LATA, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
 import { linkiRynku } from "@/lib/rynek"
@@ -65,7 +66,7 @@ type Formularz = {
   rej_miesiac: string; rej_rok: string; paliwo: string; skrzynia: string; moc: string; przebieg: string; wlasciciele: string
   zakup_data: string | null; przyjazd_data: string | null; wystawienie_data: string | null; waluta: Wal; walutaTransportu: Wal; walutaSprzedazy: Wal; zakup: number | null; transport: number | null
   docelowa: number | null; sprzedaz: number | null; sprzedaz_data: string | null; ogloszenie: string
-  szkody: Szkoda[]; lakier: string; notatka: string
+  szkody: Szkoda[]; lakier: string; notatka: string; wyposazenie: string[]
 }
 const s = (v: string | number | null | undefined) => (v === null || v === undefined ? "" : String(v))
 const n = (v: string) => (v.trim() === "" ? null : Number(v.replace(/\D/g, "")) || null)
@@ -79,7 +80,7 @@ function zAuta(a: MojeAuto | null): Formularz {
     waluta, walutaTransportu: a?.transport_waluta ?? waluta, walutaSprzedazy: a?.sprzedaz_waluta ?? pamietanaWaluta(KLUCZ_SPRZEDAZY, "PLN"),
     zakup: a?.zakup_kwota ?? null, transport: a?.transport_kwota ?? null,
     docelowa: a?.wystawienie_kwota ?? null, sprzedaz: a?.sprzedaz_kwota ?? null, sprzedaz_data: a?.sprzedaz_data ?? null, ogloszenie: s(a?.ogloszenie),
-    szkody: (a?.szkody ?? []).map((x) => ({ ...x, waluta: x.waluta ?? waluta })), lakier: a?.lakier ?? "", notatka: a?.notatka ?? "",
+    szkody: (a?.szkody ?? []).map((x) => ({ ...x, waluta: x.waluta ?? waluta })), lakier: a?.lakier ?? "", notatka: a?.notatka ?? "", wyposazenie: a?.lista?.wyposazenie ?? [],
   }
 }
 
@@ -92,7 +93,7 @@ function doBazy(f: Formularz, stara: MojeAuto | null): NoweAuto {
     zakup_data: f.zakup_data, przyjazd_data: f.przyjazd_data, wystawienie_data: f.wystawienie_data, zakup_waluta: f.waluta, transport_waluta: f.walutaTransportu, sprzedaz_waluta: f.walutaSprzedazy, zakup_kwota: f.zakup,
     transport_kwota: f.transport, wystawienie_kwota: f.docelowa, sprzedaz_kwota: f.status === "sprzedane" ? f.sprzedaz : null,
     sprzedaz_data: f.status === "sprzedane" ? f.sprzedaz_data : null, ogloszenie: f.ogloszenie.trim() || null,
-    szkody: f.szkody, lakier: f.lakier, notatka: f.notatka,
+    szkody: f.szkody, lakier: f.lakier, notatka: f.notatka, lista: { ...stara?.lista, wyposazenie: f.wyposazenie },
   }
 }
 
@@ -120,6 +121,9 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
   const [czekam, ustawCzekam] = React.useState(false)
   const [pytanie, ustawPytanie] = React.useState<"zamknij" | "usun" | null>(null)
   const [zVin, ustawZVin] = React.useState<{ marka: string; model: string; rok: string }>({ marka: "", model: "", rok: "" })
+  const [pobieram, ustawPobieram] = React.useState(false)
+  const [pobrane, ustawPobrane] = React.useState<string | null>(null)
+  const [zLinku, ustawZLinku] = React.useState<string[]>([]) // zdjęcia z ogłoszenia, czekają na zapis auta
   const id = React.useRef<string | null>(auto?.id ?? null) // do zapisów (asynchronicznie)
   const [wBazie, ustawWBazie] = React.useState(!!auto) // do wyświetlania
   const zmien = (z: Partial<Formularz>) => { ustawF((x) => ({ ...x, ...z })); ustawZmienione(true) }
@@ -142,7 +146,8 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
   const zapisz = async () => {
     ustawCzekam(true)
     try {
-      await zapiszWBazie()
+      const a = await zapiszWBazie()
+      if (zLinku.length) wgrajDo(a.id, "moje", zLinku) // w tle, okno może się zamknąć
       toast.success("Zapisano.")
       zamknij()
     } catch {
@@ -184,16 +189,45 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
     zmien(z)
   }
 
+  // Dane z ogłoszenia: nowe auto wypełnia się całe, w zapisanym tylko puste pola i cena. Zdjęcia, gdy auto nie ma żadnych.
+  const pobierz = async () => {
+    ustawPobieram(true)
+    ustawPobrane(null)
+    try {
+      const o = await pobierzOgloszenie(f.ogloszenie)
+      const d = zOgloszenia(o)
+      const nowe: Partial<Formularz> = {
+        marka: s(d.marka), model: s(d.model), rok: s(d.rok), przebieg: s(d.przebieg_km), moc: s(d.moc_km), paliwo: s(d.paliwo), skrzynia: s(d.skrzynia),
+        wystawienie_data: d.wystawienie_data ?? null, notatka: s(d.notatka), wyposazenie: o.wyposazenie, ogloszenie: o.link,
+      }
+      const pusty = (v: unknown) => v === null || v === "" || (Array.isArray(v) && !v.length)
+      const pola = Object.fromEntries(Object.entries(nowe).filter(([k, v]) => !pusty(v) && (k === "ogloszenie" || !auto || pusty(f[k as keyof Formularz])))) as Partial<Formularz>
+      zmien({ ...pola, ...(o.cena !== null ? { docelowa: o.cena, walutaSprzedazy: o.waluta } : {}), ...(!auto ? { status: "na_sprzedaz" as Status, ...(f.zrodlo_id ? {} : { zrodlo: "inne" as const }) } : {}) })
+      const zdj = zdjecia.length ? [] : o.zdjecia
+      ustawZLinku(zdj)
+      ustawPobrane(`Dane z ogłoszenia są wpisane.${zdj.length ? ` Zdjęcia (${zdj.length}) dodadzą się po zapisaniu.` : ""}${auto ? "" : " Cenę zakupu i VIN wpisz sam."}`)
+    } catch (e) {
+      ustawPobrane((e as Error).message)
+    } finally {
+      ustawPobieram(false)
+    }
+  }
+
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
   const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
-  // PODGLĄD: dane tylko z udawanej bazy; przed publikacją zastąpić prawdziwymi.
-  const cena = (auto as (MojeAuto & { cena_podglad?: DaneCeny }) | null)?.cena_podglad
   const krok = KROKI.findIndex(([k]) => k === zakladka)
 
   // ---- Dane ----
   const daneAuta = (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2">
+        <Pole id="ma-ogloszenie" etykieta="Link do ogłoszenia" className="sm:col-span-2">
+          <InputGroup>
+            <InputGroupInput id="ma-ogloszenie" type="url" autoComplete="off" placeholder="wklej link z Otomoto" value={f.ogloszenie} onChange={(e) => { zmien({ ogloszenie: e.target.value }); ustawPobrane(null); ustawZLinku([]) }} />
+            {linkOgloszenia(f.ogloszenie) && <InputGroupAddon align="inline-end"><InputGroupButton variant="default" disabled={pobieram} onClick={pobierz}>{pobieram ? "Pobieram…" : "Pobierz dane"}</InputGroupButton></InputGroupAddon>}
+          </InputGroup>
+          {pobrane && <Alert><AlertDescription>{pobrane}</AlertDescription></Alert>}
+        </Pole>
         <Pole id="ma-skad" etykieta="Skąd auto" className="sm:col-span-2">
           <Wybor id="ma-skad" value={f.zrodlo === "dania" ? "inne" : f.zrodlo} onChange={(v) => zmien({ zrodlo: (v || "inne") as Formularz["zrodlo"] })} puste="wybierz" opcje={ZRODLA.map(([a, b]) => [a, b])} />
         </Pole>
@@ -268,9 +302,6 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
               <Pole id="ma-sprzedaz-data" etykieta="Data sprzedaży"><PoleDaty id="ma-sprzedaz-data" wartosc={f.sprzedaz_data} ustaw={(v) => zmien({ sprzedaz_data: v })} /></Pole>
             </>
           )}
-          <Pole id="ma-ogloszenie" etykieta="Link do ogłoszenia" className="sm:col-span-2">
-            <Input id="ma-ogloszenie" type="url" autoComplete="off" value={f.ogloszenie} onChange={(e) => zmien({ ogloszenie: e.target.value })} />
-          </Pole>
         </div>
       </section>
     </div>
@@ -287,7 +318,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
               <DialogDescription className="sr-only">{auto ? "Podsumowanie auta i zakładki do poprawiania danych, stanu i zdjęć." : "Dodawanie auta w trzech krokach: dane i ceny, stan, zdjęcia."}</DialogDescription>
               <TabsList className="w-full">
                 {auto && <TabsTrigger value="podsumowanie">Podsumowanie</TabsTrigger>}
-                {cena && <TabsTrigger value="cena">Cena</TabsTrigger>}
+                {auto && <TabsTrigger value="cena">Cena</TabsTrigger>}
                 {KROKI.map(([k, t], i) => <TabsTrigger key={k} value={k}>{auto ? t : `${i + 1}. ${t}`}</TabsTrigger>)}
               </TabsList>
             </DialogHeader>
@@ -297,9 +328,9 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
                 <Podsumowanie a={{ ...auto, ...doBazy(f, auto) }} zSkanu={zSkanu} kurs={kurs} waluta={waluta} zdjecia={zdjecia} adresy={adresy} />
               </TabsContent>
             )}
-            {cena && (
+            {auto && (
               <TabsContent value="cena" className="min-h-0 overflow-y-auto p-4">
-                <Cena c={cena} kurs={kurs} zmienCene={() => { ustawZakladke("dane"); setTimeout(() => document.getElementById("ma-docelowa")?.focus(), 50) }} />
+                <Cena a={auto} kurs={kurs} zmienCene={() => { ustawZakladke("dane"); setTimeout(() => document.getElementById("ma-docelowa")?.focus(), 50) }} />
               </TabsContent>
             )}
             <TabsContent value="dane" className="min-h-0 overflow-y-auto p-4">{daneAuta}</TabsContent>
@@ -425,6 +456,7 @@ function Podsumowanie({ a, zSkanu, kurs, waluta, zdjecia, adresy }: { a: MojeAut
           ))}
         </div>
       )}
+      {a.lista?.wyposazenie?.length ? <div className="flex flex-wrap gap-1.5">{a.lista.wyposazenie.map((w) => <Badge key={w} variant="outline">{w}</Badge>)}</div> : null}
       {a.status !== "sprzedane" && <Post id={a.id} nazwaFacebook="Na sprzedaż" facebook={ogloszenie(post, "sprzedaz")} whatsapp={ogloszenie(post, "whatsapp")} />}
     </div>
   )

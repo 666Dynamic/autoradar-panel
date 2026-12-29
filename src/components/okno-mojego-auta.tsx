@@ -4,6 +4,7 @@ import * as React from "react"
 import { ImageIcon, SquareIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { Cena } from "@/components/cena"
 import { Galeria, Post, PrzyciskLinku, SprawdzAuto } from "@/components/karta-auta"
 import { Liczba, Lista } from "@/components/liczby"
 import { Pole, PoleDaty, PoleKwoty, PoleLiczby, PoleZListy } from "@/components/pola"
@@ -21,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { Wybor } from "@/components/wybor"
 import { pieniadze, przygotuj, type Wiersz } from "@/lib/auta"
+import type { DaneCeny } from "@/lib/cena"
 import type { Dane } from "@/lib/dane"
 import { ogloszenie, POLA_OGLOSZENIA, type Ogloszenie } from "@/lib/ogloszenia"
 import { LATA, MARKI, MIESIACE, PALIWA, SKRZYNIE, ZRODLA } from "@/lib/marki"
@@ -184,6 +186,8 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
 
   const tytul = [f.marka, f.model].filter(Boolean).join(" ") || auto?.nazwa || "Dodaj auto"
   const razem = f.zakup === null && f.transport === null ? null : (f.zakup ?? 0) + (przelicz(f.transport, f.walutaTransportu, f.waluta, kurs) ?? 0)
+  // PODGLĄD: dane tylko z udawanej bazy; przed publikacją zastąpić prawdziwymi.
+  const cena = (auto as (MojeAuto & { cena_podglad?: DaneCeny }) | null)?.cena_podglad
   const krok = KROKI.findIndex(([k]) => k === zakladka)
 
   // ---- Dane ----
@@ -283,6 +287,7 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
               <DialogDescription className="sr-only">{auto ? "Podsumowanie auta i zakładki do poprawiania danych, stanu i zdjęć." : "Dodawanie auta w trzech krokach: dane i ceny, stan, zdjęcia."}</DialogDescription>
               <TabsList className="w-full">
                 {auto && <TabsTrigger value="podsumowanie">Podsumowanie</TabsTrigger>}
+                {cena && <TabsTrigger value="cena">Cena</TabsTrigger>}
                 {KROKI.map(([k, t], i) => <TabsTrigger key={k} value={k}>{auto ? t : `${i + 1}. ${t}`}</TabsTrigger>)}
               </TabsList>
             </DialogHeader>
@@ -290,6 +295,11 @@ export function OknoMojegoAuta({ auto, otwarte, zamknij, dane, kurs, waluta, zdj
             {auto && (
               <TabsContent value="podsumowanie" className="min-h-0 overflow-y-auto p-4">
                 <Podsumowanie a={{ ...auto, ...doBazy(f, auto) }} zSkanu={zSkanu} kurs={kurs} waluta={waluta} zdjecia={zdjecia} adresy={adresy} />
+              </TabsContent>
+            )}
+            {cena && (
+              <TabsContent value="cena" className="min-h-0 overflow-y-auto p-4">
+                <Cena c={cena} kurs={kurs} zmienCene={() => { ustawZakladke("dane"); setTimeout(() => document.getElementById("ma-docelowa")?.focus(), 50) }} />
               </TabsContent>
             )}
             <TabsContent value="dane" className="min-h-0 overflow-y-auto p-4">{daneAuta}</TabsContent>
